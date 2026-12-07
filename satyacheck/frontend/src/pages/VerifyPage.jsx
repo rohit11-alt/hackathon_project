@@ -15,7 +15,7 @@ import StatCard   from '../components/StatCard'
 import ScoreBar   from '../components/ScoreBar'
 import VerdictBadge from '../components/VerdictBadge'
 import { useApi }  from '../hooks/useApi'
-import { uploadMedia, getRecentVerifications, detectFromUrl, getDashboardStats } from '../utils/api'
+import { uploadMedia, getRecentVerifications, detectFromUrl, getPublicDetectionStats } from '../utils/api'
 
 const LANGUAGES = [
   'Hindi (हिन्दी)', 'Tamil (தமிழ்)', 'Telugu (తెలుగు)', 'Bengali (বাংলা)', 'Marathi (मराठी)',
@@ -67,7 +67,7 @@ export default function VerifyPage({ lang = 'EN' }) {
     () => getRecentVerifications(8), []
   )
   const { data: dashStats } = useApi(
-    () => getDashboardStats(), []
+    () => getPublicDetectionStats(), []
   )
 
   // ── Dropzone Setup ────────────────────────────────────────────────────────

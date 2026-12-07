@@ -70,6 +70,7 @@ async def _load_live_fingerprints(db: AsyncSession) -> list[dict]:
                 "state": v.state or "National",
                 "estimated_reach": 50000,
                 "reach_delta_per_hour": 3500,
+                "source_platform": plat,
                 "platforms": [plat],
                 "severity": sev,
                 "detected_at": v.created_at.isoformat() if v.created_at else datetime.now(timezone.utc).isoformat(),

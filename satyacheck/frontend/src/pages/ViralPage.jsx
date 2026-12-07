@@ -193,7 +193,7 @@ function FingerprintCard({ fp, active, onClick }) {
         <div className="flex gap-1.5">
           {fp.platforms.map(p => (
             <span key={p} className="text-[10px] font-semibold bg-blue-950/80 text-blue-300 border border-blue-500/40 px-2 py-0.5 rounded font-mono">
-              {p.slice(0, 2)}
+              {p}
             </span>
           ))}
         </div>

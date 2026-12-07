@@ -145,6 +145,9 @@ export const detectFromUrl = async (url, language) => {
 
 // ── Dashboard ──────────────────────────────────────────────────────────────
 
+export const getPublicDetectionStats = () =>
+  api.get('/detect/stats').then(r => (isJsonObject(r.data) ? r.data : null)).catch(() => null)
+
 export const getDashboardStats = () =>
   api.get('/dashboard/stats').then(r => (isJsonObject(r.data) && 'active_incidents' in r.data ? r.data : null)).catch(() => null)
 

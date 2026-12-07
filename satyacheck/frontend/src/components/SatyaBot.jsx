@@ -534,7 +534,7 @@ export default function SatyaBot() {
                   </button>
                 </div>
                 <div style={{ fontSize: 10, color: '#9CA3AF', marginTop: 6, textAlign: 'center' }}>
-                  Powered by Claude AI · ECI SatyaCheck
+                  Powered by Gemini AI · ECI SatyaCheck
                 </div>
               </div>
             </>
