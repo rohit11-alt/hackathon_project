@@ -283,6 +283,10 @@ class DeepfakeDetectionService:
             return
 
         facial_score, artifacts, face_found, neural_used, overlay, provenance = self._real_face_analysis(path)
+        meta_score = self._inspect_metadata_signals(extra_metadata, result)
+        if meta_score > 0.0:
+            facial_score = max(facial_score, meta_score)
+            artifacts.extend(result.artifacts)
 
         # Gemini Vision tie-breaker for borderline real-world images (prevents false-positive SUSPICIOUS on real photos)
         if settings.GEMINI_API_KEY and os.path.getsize(path) >= 2048 and 0.35 <= facial_score <= 0.82:
@@ -557,7 +561,7 @@ class DeepfakeDetectionService:
             }],
             "generationConfig": {"temperature": 0.1, "maxOutputTokens": 240},
         }
-        models_to_try = list(dict.fromkeys([settings.GEMINI_MODEL, "gemini-2.5-flash"]))
+        models_to_try = list(dict.fromkeys([settings.GEMINI_MODEL, "gemini-3.5-flash-lite"]))
         try:
             with httpx.Client(timeout=18.0) as client:
                 for model in models_to_try:

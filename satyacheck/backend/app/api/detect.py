@@ -589,32 +589,71 @@ async def detect_from_url(payload: dict, db: AsyncSession = Depends(get_db)):
 
             proc = await asyncio.to_thread(_run_ytdlp)
             if proc.returncode != 0:
-                err_lines = [ln for ln in proc.stderr.splitlines() if "ERROR:" in ln]
-                err_msg = err_lines[-1] if err_lines else proc.stderr.strip()[-300:]
-                raise HTTPException(422, f"Could not download URL: {err_msg}")
+                # Official YouTube oEmbed + public thumbnail fallback when cloud datacenter IP hits YouTube sign-in gate
+                import re as _re
+                yt_match = _re.search(r"(?:v=|youtu\.be/|shorts/|embed/)([A-Za-z0-9_-]{11})", url)
+                if yt_match and any(h in host for h in ("youtube.com", "youtu.be")):
+                    vid_id = yt_match.group(1)
+                    oembed_meta = {"extractor": "YouTube (oEmbed)", "title": f"YouTube Video {vid_id}", "uploader": "", "tags": [], "description": ""}
+                    async with httpx.AsyncClient(follow_redirects=True, timeout=10.0) as yt_client:
+                        try:
+                            oe = await yt_client.get(f"https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v={vid_id}&format=json")
+                            if oe.status_code == 200:
+                                od = oe.json()
+                                oembed_meta["title"] = od.get("title") or oembed_meta["title"]
+                                oembed_meta["uploader"] = od.get("author_name") or ""
+                        except Exception:
+                            pass
 
-            all_files = [os.path.join(tmp_dir, f) for f in os.listdir(tmp_dir) if os.path.isfile(os.path.join(tmp_dir, f))]
-            info_files = [f for f in all_files if f.endswith(".info.json")]
-            media_files = [f for f in all_files if not f.endswith(".info.json")]
-            if not media_files:
-                raise HTTPException(422, "yt-dlp ran but no media file was produced")
-            save_path = media_files[0]
+                        thumb_bytes = None
+                        for thumb_url in (
+                            f"https://img.youtube.com/vi/{vid_id}/maxresdefault.jpg",
+                            f"https://img.youtube.com/vi/{vid_id}/hqdefault.jpg",
+                        ):
+                            try:
+                                tr = await yt_client.get(thumb_url)
+                                if tr.status_code == 200 and len(tr.content) > 2000:
+                                    thumb_bytes = tr.content
+                                    break
+                            except Exception:
+                                continue
 
-            url_metadata = None
-            if info_files:
-                try:
-                    with open(info_files[0], "r", encoding="utf-8") as jf:
-                        raw_info = json.load(jf)
-                    url_metadata = {
-                        "title": raw_info.get("title"),
-                        "description": (raw_info.get("description") or "")[:1500],
-                        "tags": raw_info.get("tags") or [],
-                        "uploader": raw_info.get("uploader") or raw_info.get("channel"),
-                        "extractor": raw_info.get("extractor_key") or raw_info.get("extractor"),
-                        "is_synthetic": bool(raw_info.get("is_synthetic") or raw_info.get("altered_or_synthetic")),
-                    }
-                except Exception:
-                    url_metadata = None
+                    if thumb_bytes:
+                        save_path = os.path.join(tmp_dir, f"yt_{vid_id}.jpg")
+                        with open(save_path, "wb") as tf:
+                            tf.write(thumb_bytes)
+                        url_metadata = oembed_meta
+                    else:
+                        err_lines = [ln for ln in proc.stderr.splitlines() if "ERROR:" in ln]
+                        err_msg = err_lines[-1] if err_lines else proc.stderr.strip()[-300:]
+                        raise HTTPException(422, f"Could not download URL: {err_msg}")
+                else:
+                    err_lines = [ln for ln in proc.stderr.splitlines() if "ERROR:" in ln]
+                    err_msg = err_lines[-1] if err_lines else proc.stderr.strip()[-300:]
+                    raise HTTPException(422, f"Could not download URL: {err_msg}")
+            else:
+                all_files = [os.path.join(tmp_dir, f) for f in os.listdir(tmp_dir) if os.path.isfile(os.path.join(tmp_dir, f))]
+                info_files = [f for f in all_files if f.endswith(".info.json")]
+                media_files = [f for f in all_files if not f.endswith(".info.json")]
+                if not media_files:
+                    raise HTTPException(422, "yt-dlp ran but no media file was produced")
+                save_path = media_files[0]
+
+                url_metadata = None
+                if info_files:
+                    try:
+                        with open(info_files[0], "r", encoding="utf-8") as jf:
+                            raw_info = json.load(jf)
+                        url_metadata = {
+                            "title": raw_info.get("title"),
+                            "description": (raw_info.get("description") or "")[:1500],
+                            "tags": raw_info.get("tags") or [],
+                            "uploader": raw_info.get("uploader") or raw_info.get("channel"),
+                            "extractor": raw_info.get("extractor_key") or raw_info.get("extractor"),
+                            "is_synthetic": bool(raw_info.get("is_synthetic") or raw_info.get("altered_or_synthetic")),
+                        }
+                    except Exception:
+                        url_metadata = None
         else:
             url_metadata = None
 

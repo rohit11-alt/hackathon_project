@@ -165,7 +165,7 @@ async def _call_gemini(message: str, live_context: Optional[str], history: list[
         "contents": [{"role": "user", "parts": [{"text": "\n\n".join(prompt_parts)}]}],
         "generationConfig": {"temperature": 0.4, "maxOutputTokens": 300},
     }
-    models_to_try = list(dict.fromkeys([settings.GEMINI_MODEL, "gemini-2.5-flash"]))
+    models_to_try = list(dict.fromkeys([settings.GEMINI_MODEL, "gemini-3.5-flash-lite"]))
     try:
         async with httpx.AsyncClient(timeout=15.0) as client:
             for model in models_to_try:
