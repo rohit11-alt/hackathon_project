@@ -38,10 +38,23 @@ class Settings(BaseSettings):
     # File Upload
     MAX_UPLOAD_SIZE_MB: int = 100
     UPLOAD_DIR: str = str(BASE_DIR / "uploads")
+    UPLOAD_RETENTION_HOURS: int = 24
+
+    # Optional LLM for SatyaBot (get a free key from Google AI Studio)
+    GEMINI_API_KEY: Optional[str] = None
+    GEMINI_MODEL: str = "gemini-3.8-flash"
 
     # Model paths
     VIDEO_MODEL_PATH: str = str(BASE_DIR / "models" / "video_deepfake_model")
     AUDIO_MODEL_PATH: str = str(BASE_DIR / "models" / "audio_deepfake_model")
+
+    # Email / SMTP (for ECI Command Cyber Alert dispatch)
+    SMTP_HOST: str = "smtp.gmail.com"
+    SMTP_PORT: int = 587
+    SMTP_USER: Optional[str] = None
+    SMTP_PASSWORD: Optional[str] = None
+    SMTP_FROM: Optional[str] = None
+    SMTP_USE_TLS: bool = True
 
     def get_allowed_origins(self) -> list[str]:
         base = [self.FRONTEND_URL, "http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:3000"]

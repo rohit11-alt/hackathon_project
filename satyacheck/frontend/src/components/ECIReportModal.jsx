@@ -167,50 +167,50 @@ body{font-family:'Times New Roman',serif;background:#f3f4f6;display:flex;align-i
     >
       <div
         ref={modalRef}
-        className="w-full max-w-xl max-h-[92vh] overflow-y-auto rounded-xl border border-gov-gold/30 bg-gov-card shadow-2xl animate-fade-in"
+        className="w-full max-w-xl max-h-[92vh] overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B1728] text-slate-900 dark:text-slate-100 shadow-2xl animate-fade-in"
       >
         {/* Tricolor Masthead Ribbon */}
         <div className="gov-tricolor-ribbon h-1.5" />
 
         {/* Header */}
-        <div className="flex justify-between items-start px-6 py-4 border-b border-gov-slate/20 bg-gov-navy/90">
+        <div className="flex justify-between items-start px-6 py-4 border-b border-slate-700/40 bg-[#0B2545]">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-gov-navy border border-gov-gold/40 flex items-center justify-center text-gov-gold shrink-0">
+            <div className="w-10 h-10 rounded-lg bg-[#133E72] border border-amber-400/40 flex items-center justify-center text-amber-400 shrink-0">
               <Landmark size={20} />
             </div>
             <div>
               <div className="font-serif font-bold text-base text-white tracking-wide">
                 Election Commission of India · Incident Lodgment
               </div>
-              <div className="text-xs text-gov-gold/90 font-mono">
+              <div className="text-xs text-amber-300 font-mono">
                 Section 171G RPA & IT Act §66D Violation Filing
               </div>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="w-7 h-7 rounded-lg border border-gov-slate/30 flex items-center justify-center text-slate-400 hover:text-white hover:bg-gov-slate/20 transition-all shrink-0"
+            className="w-7 h-7 rounded-lg border border-slate-500/40 flex items-center justify-center text-slate-300 hover:text-white hover:bg-white/10 transition-all shrink-0 cursor-pointer"
           >
             <X size={14} />
           </button>
         </div>
 
         {/* Body Form */}
-        <div className="p-6 space-y-4 text-xs">
+        <div className="p-6 space-y-4 text-xs bg-white dark:bg-[#0B1728]">
           {/* Section banner */}
-          <div className="flex items-center gap-2 text-[10px] uppercase font-mono tracking-widest text-gov-gold font-bold">
+          <div className="flex items-center gap-2 text-[10px] uppercase font-mono tracking-widest text-[#B45309] dark:text-amber-400 font-bold">
             <ShieldCheck size={13} />
             Forensic Incident Metadata
-            <div className="flex-1 h-px bg-gov-slate/20" />
+            <div className="flex-1 h-px bg-slate-200 dark:bg-slate-700" />
           </div>
 
           {/* File name */}
           <div>
-            <label className="block text-[11px] font-semibold text-slate-300 mb-1.5 uppercase tracking-wide">
+            <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1.5 uppercase tracking-wide">
               Evidence Identifier / File Name
             </label>
             <input
-              className="input text-xs"
+              className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-[#0F213B] text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0B2545] dark:focus:ring-amber-400 text-xs font-medium"
               placeholder="e.g. vid_speech_manipulation_hindi.mp4 or tweet URL"
               value={fname}
               onChange={e => setFname(e.target.value)}
@@ -219,11 +219,11 @@ body{font-family:'Times New Roman',serif;background:#f3f4f6;display:flex;align-i
 
           {/* Content category */}
           <div>
-            <label className="block text-[11px] font-semibold text-slate-300 mb-1.5 uppercase tracking-wide">
+            <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1.5 uppercase tracking-wide">
               Misinformation & Deepfake Category
             </label>
             <select 
-              className="input text-xs bg-gov-navy text-white" 
+              className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-[#0F213B] text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0B2545] dark:focus:ring-amber-400 text-xs font-medium" 
               value={ctype} 
               onChange={e => setCtype(e.target.value)}
             >
@@ -232,25 +232,25 @@ body{font-family:'Times New Roman',serif;background:#f3f4f6;display:flex;align-i
           </div>
 
           {/* Language + Duration */}
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-300 mb-1.5 uppercase tracking-wide">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="min-w-0">
+              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1.5 uppercase tracking-wide">
                 Language Detected
               </label>
               <select 
-                className="input text-xs bg-gov-navy text-white" 
+                className="w-full min-w-0 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-[#0F213B] text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0B2545] dark:focus:ring-amber-400 text-xs font-medium" 
                 value={lang} 
                 onChange={e => setLang(e.target.value)}
               >
                 {LANGUAGES.map(l => <option key={l} value={l}>{l}</option>)}
               </select>
             </div>
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-300 mb-1.5 uppercase tracking-wide">
+            <div className="min-w-0">
+              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1.5 uppercase tracking-wide">
                 Estimated Duration / Size
               </label>
               <input
-                className="input text-xs"
+                className="w-full min-w-0 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-[#0F213B] text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0B2545] dark:focus:ring-amber-400 text-xs font-medium"
                 placeholder="e.g. 02:15 or 45 MB"
                 value={duration}
                 onChange={e => setDuration(e.target.value)}
@@ -260,24 +260,24 @@ body{font-family:'Times New Roman',serif;background:#f3f4f6;display:flex;align-i
 
           {/* Reporting Authority */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-300 mb-1.5 uppercase tracking-wide">
+            <div className="min-w-0">
+              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1.5 uppercase tracking-wide">
                 Submitting Agency / Stakeholder
               </label>
               <select 
-                className="input text-xs bg-gov-navy text-white" 
+                className="w-full min-w-0 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-[#0F213B] text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0B2545] dark:focus:ring-amber-400 text-xs font-medium truncate" 
                 value={subby} 
                 onChange={e => setSubby(e.target.value)}
               >
                 {SUBMITTED_BY.map(s => <option key={s} value={s}>{s}</option>)}
               </select>
             </div>
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-300 mb-1.5 uppercase tracking-wide">
+            <div className="min-w-0">
+              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1.5 uppercase tracking-wide">
                 Designation / Mobile ID
               </label>
               <input
-                className="input text-xs"
+                className="w-full min-w-0 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-[#0F213B] text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0B2545] dark:focus:ring-amber-400 text-xs font-medium"
                 placeholder="e.g. RO Varanasi / Officer-in-Charge"
                 value={subname}
                 onChange={e => setSubname(e.target.value)}
@@ -287,26 +287,26 @@ body{font-family:'Times New Roman',serif;background:#f3f4f6;display:flex;align-i
 
           {/* Verdict classification toggle */}
           <div>
-            <div className="flex items-center gap-2 text-[10px] uppercase font-mono tracking-widest text-gov-gold font-bold mb-2">
+            <div className="flex items-center gap-2 text-[10px] uppercase font-mono tracking-widest text-[#B45309] dark:text-amber-400 font-bold mb-2">
               <AlertTriangle size={13} />
               Forensic Triage Verdict
-              <div className="flex-1 h-px bg-gov-slate/20" />
+              <div className="flex-1 h-px bg-slate-200 dark:bg-slate-700" />
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <button
                 type="button"
                 onClick={() => setVerdict('auth')}
                 className={clsx(
-                  'p-3 rounded-lg border text-xs font-bold transition-all text-left flex items-center gap-2.5',
+                  'p-3 rounded-lg border text-xs font-bold transition-all text-left flex items-center gap-2.5 cursor-pointer',
                   verdict === 'auth'
-                    ? 'bg-emerald-950/80 border-emerald-500 text-emerald-300 shadow-md'
-                    : 'bg-gov-navy/40 border-gov-slate/30 text-slate-400 hover:text-white'
+                    ? 'bg-emerald-50 dark:bg-emerald-950/70 border-2 border-emerald-600 text-emerald-900 dark:text-emerald-200 shadow-sm'
+                    : 'bg-slate-100 dark:bg-slate-800/80 border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-700'
                 )}
               >
-                <CheckCircle size={16} className={verdict === 'auth' ? 'text-emerald-400' : 'text-slate-500'} />
+                <CheckCircle size={16} className={verdict === 'auth' ? 'text-emerald-600 dark:text-emerald-400 shrink-0' : 'text-slate-500 dark:text-slate-400 shrink-0'} />
                 <div>
                   <div className="font-bold">Verified Authentic</div>
-                  <div className="text-[10px] font-normal opacity-75">No synthetic manipulation</div>
+                  <div className="text-[10px] font-medium opacity-80">No synthetic manipulation</div>
                 </div>
               </button>
 
@@ -314,16 +314,16 @@ body{font-family:'Times New Roman',serif;background:#f3f4f6;display:flex;align-i
                 type="button"
                 onClick={() => setVerdict('fake')}
                 className={clsx(
-                  'p-3 rounded-lg border text-xs font-bold transition-all text-left flex items-center gap-2.5',
+                  'p-3 rounded-lg border text-xs font-bold transition-all text-left flex items-center gap-2.5 cursor-pointer',
                   verdict === 'fake'
-                    ? 'bg-red-950/80 border-red-500 text-red-300 shadow-md'
-                    : 'bg-gov-navy/40 border-gov-slate/30 text-slate-400 hover:text-white'
+                    ? 'bg-red-50 dark:bg-red-950/70 border-2 border-red-600 text-red-900 dark:text-red-200 shadow-sm'
+                    : 'bg-slate-100 dark:bg-slate-800/80 border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-700'
                 )}
               >
-                <AlertTriangle size={16} className={verdict === 'fake' ? 'text-red-400' : 'text-slate-500'} />
+                <AlertTriangle size={16} className={verdict === 'fake' ? 'text-red-600 dark:text-red-400 shrink-0' : 'text-slate-500 dark:text-slate-400 shrink-0'} />
                 <div>
                   <div className="font-bold">Deepfake Detected</div>
-                  <div className="text-[10px] font-normal opacity-75">Violates ECI Code of Conduct</div>
+                  <div className="text-[10px] font-medium opacity-80">Violates ECI Code of Conduct</div>
                 </div>
               </button>
             </div>

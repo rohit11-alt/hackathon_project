@@ -8,7 +8,7 @@
 
 - **Multimodal Deepfake Detection (`/`)**:
   - Supports **Video** (`.mp4`, `.mov`, `.avi`, `.mkv`, `.webm`), **Audio** (`.mp3`, `.wav`, `.ogg`, `.m4a`, `.aac`), **Image** (`.jpg`, `.jpeg`, `.png`, `.webp`), and **URL** analysis (via `yt-dlp`).
-  - Combines ONNX neural network inference (when model weights are present), OpenCV Haar-cascade face localization, Error Level Analysis (ELA), Laplacian skin-texture analysis, and `librosa` mel-spectrogram/MFCC acoustic forensics.
+  - Uses ONNX Runtime neural networks (`satyacheck_vit_deepfake.onnx` ViT 3-class image classifier, `satyacheck_audio_deepfake.onnx` Wav2Vec2 audio anti-spoofing, and `face_detection_yunet_2023mar.onnx` YuNet face detector) combined with Error Level Analysis (ELA), Laplacian skin-texture analysis, and `ffmpeg` + `librosa` acoustic forensics.
   - Supports **15+ Indian languages** (Hindi, Tamil, Telugu, Bengali, Marathi, Kannada, Malayalam, Bhojpuri, Odia, Punjabi, Gujarati, Urdu, Assamese, Maithili, Santali).
 - **ECI Command & Enforcement Center (`/dashboard`)**:
   - Real-time incident telemetry, state-level hotspot radar, Model Code of Conduct (MCC) violation tracking, and one-click enforcement dossier export.

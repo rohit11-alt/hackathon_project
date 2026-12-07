@@ -31,6 +31,8 @@ class Verification(Base):
 
     # Forensic artifacts (stored as JSON string)
     artifacts_detected = Column(Text, nullable=True)
+    xai_payload        = Column(Text, nullable=True)   # JSON list of per-frame/audio XAI anomalies
+    forensic_overlay   = Column(Text, nullable=True)   # Base64 ELA/face-box heatmap overlay
 
     # Meta
     subject_name   = Column(String, nullable=True)

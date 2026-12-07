@@ -29,7 +29,7 @@ const http     = require('http')
 const app  = express()
 const port = process.env.PORT || 3001
 
-const API_URL = process.env.SATYACHECK_API_URL || 'http://localhost:8000'
+const API_URL = process.env.SATYACHECK_API_URL || 'http://127.0.0.1:8000'
 
 app.use(express.urlencoded({ extended: false }))
 app.use(express.json())
@@ -51,20 +51,46 @@ function twiml(message) {
 <Response><Message>${message.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}</Message></Response>`
 }
 
-// ── Download media from Twilio ────────────────────────────────────────────────
-async function downloadMedia(mediaUrl, authSid, authToken) {
+// ── Extension helper from MIME content-type ─────────────────────────────────
+function extFromContentType(contentType = '') {
+  const ct = contentType.split(';')[0].trim().toLowerCase()
+  const map = {
+    'image/jpeg': '.jpg', 'image/jpg': '.jpg', 'image/png': '.png', 'image/webp': '.webp',
+    'video/mp4': '.mp4', 'video/quicktime': '.mov', 'video/webm': '.webm', 'video/x-msvideo': '.avi',
+    'audio/ogg': '.ogg', 'audio/mpeg': '.mp3', 'audio/mp3': '.mp3', 'audio/wav': '.wav',
+    'audio/mp4': '.m4a', 'audio/aac': '.aac',
+  }
+  return map[ct] || (ct.startsWith('image/') ? '.jpg' : ct.startsWith('audio/') ? '.ogg' : '.mp4')
+}
+
+// ── Download media from Twilio (follows 302/307 CDN redirects) ──────────────
+async function downloadMedia(mediaUrl, authSid, authToken, contentType = 'video/mp4') {
+  const ext = extFromContentType(contentType)
+  const tmpPath = path.join(os.tmpdir(), `wa_media_${Date.now()}${ext}`)
+  let response
+  try {
+    response = await axios.get(mediaUrl, {
+      responseType: 'stream',
+      auth: { username: authSid, password: authToken },
+      maxRedirects: 5,
+      timeout: 60000,
+    })
+  } catch (err) {
+    if (err.response && (err.response.status === 401 || err.response.status === 403)) {
+      response = await axios.get(mediaUrl, {
+        responseType: 'stream',
+        maxRedirects: 5,
+        timeout: 60000,
+      })
+    } else {
+      throw err
+    }
+  }
   return new Promise((resolve, reject) => {
-    const url  = new URL(mediaUrl)
-    const auth = Buffer.from(`${authSid}:${authToken}`).toString('base64')
-    const protocol = url.protocol === 'https:' ? https : http
-
-    const tmpPath = path.join(os.tmpdir(), `wa_media_${Date.now()}`)
-    const file    = fs.createWriteStream(tmpPath)
-
-    protocol.get(mediaUrl, { headers: { Authorization: `Basic ${auth}` } }, (res) => {
-      res.pipe(file)
-      file.on('finish', () => { file.close(); resolve(tmpPath) })
-    }).on('error', (err) => { fs.unlink(tmpPath, () => {}); reject(err) })
+    const file = fs.createWriteStream(tmpPath)
+    response.data.pipe(file)
+    file.on('finish', () => { file.close(); resolve(tmpPath) })
+    file.on('error', (err) => { fs.unlink(tmpPath, () => {}); reject(err) })
   })
 }
 
@@ -192,7 +218,8 @@ app.post('/webhook', async (req, res) => {
       filePath = await downloadMedia(
         MediaUrl0,
         process.env.TWILIO_ACCOUNT_SID,
-        process.env.TWILIO_AUTH_TOKEN
+        process.env.TWILIO_AUTH_TOKEN,
+        contentType
       )
 
       // Analyze

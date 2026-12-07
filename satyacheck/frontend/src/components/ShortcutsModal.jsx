@@ -43,11 +43,10 @@ export default function ShortcutsModal({ isOpen, onClose, lang = 'EN' }) {
         if (e.key === '1') { navigate('/'); if (isOpen) onClose(); }
         if (e.key === '2') { navigate('/dashboard'); if (isOpen) onClose(); }
         if (e.key === '3') { navigate('/live'); if (isOpen) onClose(); }
-        if (e.key === '4') { navigate('/forensic'); if (isOpen) onClose(); }
-        if (e.key === '5') { navigate('/cases'); if (isOpen) onClose(); }
-        if (e.key === '6') { navigate('/whatsapp'); if (isOpen) onClose(); }
-        if (e.key === '7') { navigate('/viral'); if (isOpen) onClose(); }
-        if (e.key === '8') { navigate('/registry'); if (isOpen) onClose(); }
+        if (e.key === '4') { navigate('/cases'); if (isOpen) onClose(); }
+        if (e.key === '5') { navigate('/whatsapp'); if (isOpen) onClose(); }
+        if (e.key === '6') { navigate('/viral'); if (isOpen) onClose(); }
+        if (e.key === '7') { navigate('/registry'); if (isOpen) onClose(); }
       }
 
       // Toggle Theme: Alt + T or Ctrl + Shift + D
@@ -72,11 +71,10 @@ export default function ShortcutsModal({ isOpen, onClose, lang = 'EN' }) {
         { key: '1', desc: isHi ? 'सत्यापन पोर्टल' : 'Verify Media', to: '/' },
         { key: '2', desc: isHi ? 'ECI कमांड डैशबोर्ड' : 'ECI Dashboard', to: '/dashboard' },
         { key: '3', desc: isHi ? 'लाइव अलर्ट फ़ीड' : 'Live Feed', to: '/live' },
-        { key: '4', desc: isHi ? '§65B फ़ॉरेंसिक साक्ष्य' : 'Forensics §65B', to: '/forensic' },
-        { key: '5', desc: isHi ? 'केस प्रबंधन' : 'Case Management', to: '/cases' },
-        { key: '6', desc: isHi ? 'व्हाट्सएप हेल्पलाइन' : 'WhatsApp Helpline', to: '/whatsapp' },
-        { key: '7', desc: isHi ? 'वायरल स्प्रेड रडार' : 'Viral Spread Radar', to: '/viral' },
-        { key: '8', desc: isHi ? 'कैंडिडेट रजिस्ट्री' : 'Candidate Registry', to: '/registry' },
+        { key: '4', desc: isHi ? 'केस प्रबंधन' : 'Case Management', to: '/cases' },
+        { key: '5', desc: isHi ? 'व्हाट्सएप हेल्पलाइन' : 'WhatsApp Helpline', to: '/whatsapp' },
+        { key: '6', desc: isHi ? 'वायरल स्प्रेड रडार' : 'Viral Spread Radar', to: '/viral' },
+        { key: '7', desc: isHi ? 'कैंडिडेट रजिस्ट्री' : 'Candidate Registry', to: '/registry' },
       ]
     },
     {

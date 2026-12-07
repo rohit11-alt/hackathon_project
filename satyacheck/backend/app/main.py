@@ -1,13 +1,15 @@
 """
 SatyaCheck Backend — FastAPI Application Entry Point
 """
+import asyncio
 import logging
 import os
+import time
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, Depends
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 
 try:
     from slowapi import Limiter, _rate_limit_exceeded_handler
@@ -21,7 +23,7 @@ except ImportError:
 from app.core.config import settings, BASE_DIR
 from app.core.database import init_db
 from app.core.security import get_current_user, get_optional_user
-from app.api import detect, dashboard, whatsapp, registry, viral, auth
+from app.api import detect, dashboard, whatsapp, registry, viral, auth, cases, chat
 
 logging.basicConfig(
     level=logging.DEBUG if settings.DEBUG else logging.INFO,
@@ -35,17 +37,47 @@ else:
     limiter = None
 
 
+def _cleanup_old_uploads() -> int:
+    """Remove uploaded media older than UPLOAD_RETENTION_HOURS."""
+    upload_dir = settings.UPLOAD_DIR
+    if not os.path.isdir(upload_dir):
+        return 0
+    cutoff = time.time() - max(1, settings.UPLOAD_RETENTION_HOURS) * 3600
+    removed = 0
+    for entry in os.scandir(upload_dir):
+        try:
+            if entry.is_file() and entry.stat().st_mtime < cutoff:
+                os.remove(entry.path)
+                removed += 1
+        except OSError:
+            pass
+    if removed:
+        logger.info("Cleaned up %d expired upload file(s) from %s", removed, upload_dir)
+    return removed
+
+
+async def _periodic_upload_cleanup():
+    while True:
+        await asyncio.sleep(3600)
+        _cleanup_old_uploads()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await init_db()
     await _seed_default_users()
     os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
     os.makedirs(BASE_DIR / "models", exist_ok=True)
+    _cleanup_old_uploads()
+    cleanup_task = asyncio.create_task(_periodic_upload_cleanup())
     if settings.APP_ENV == "production" and "CHANGE-THIS" in settings.SECRET_KEY:
         logger.warning("SECURITY WARNING: Default SECRET_KEY is in use. Set a strong SECRET_KEY in .env!")
     logger.info("SatyaCheck API started — %s mode", settings.APP_ENV)
-    yield
-    logger.info("SatyaCheck API shutting down")
+    try:
+        yield
+    finally:
+        cleanup_task.cancel()
+        logger.info("SatyaCheck API shutting down")
 
 
 async def _seed_default_users():
@@ -113,11 +145,28 @@ app.include_router(dashboard.router, prefix="/api/dashboard", tags=["Dashboard"]
 app.include_router(whatsapp.router,  prefix="/api/whatsapp",  tags=["WhatsApp"])       # webhook has own validation
 app.include_router(registry.router,  prefix="/api/registry",  tags=["Registry"],       dependencies=[Depends(get_current_user)])
 app.include_router(viral.router,     prefix="/api/viral",     tags=["Viral Tracker"],  dependencies=[Depends(get_current_user)])
+app.include_router(cases.router,     prefix="/api/cases",     tags=["Cases"],          dependencies=[Depends(get_current_user)])
+app.include_router(chat.router,      prefix="/api/chat",      tags=["SatyaBot"],       dependencies=[Depends(get_optional_user)])
 
 
 @app.get("/")
 async def root():
     return {"name": "SatyaCheck API", "version": "1.0.0", "status": "running"}
+
+
+@app.get("/api/events/stream", tags=["Live Events"])
+async def stream_events():
+    """Server-Sent Events (SSE) stream for live deepfake & incident notifications."""
+    from app.core.events import event_bus
+    return StreamingResponse(
+        event_bus.subscribe(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
 
 
 @app.get("/health")

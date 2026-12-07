@@ -1,16 +1,26 @@
 """
 SatyaCheck — ECI Dashboard API Router
-GET /api/dashboard/stats          — top-level stats
-GET /api/dashboard/incidents      — incident feed
-GET /api/dashboard/map            — state-level incident counts
-GET /api/dashboard/mcc-violations — MCC violation packages
+GET  /api/dashboard/stats          — top-level stats
+GET  /api/dashboard/incidents      — incident feed
+GET  /api/dashboard/map            — state-level incident counts
+GET  /api/dashboard/mcc-violations — MCC violation packages
+POST /api/dashboard/dispatch-alert — dispatch emergency cyber alert email
 """
+import asyncio
+import html
 import logging
+import re
+import smtplib
+import uuid
 from datetime import datetime, timedelta, timezone
-from fastapi import APIRouter, Depends, Query
+from email.message import EmailMessage
+from typing import Optional
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, desc
 
+from app.core.config import settings
 from app.core.database import get_db
 from app.models.verification import Verification
 from app.models.incident import Incident
@@ -233,3 +243,217 @@ async def get_mcc_violations(db: AsyncSession = Depends(get_db)):
         ]
 
     return violations
+
+
+EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+
+
+class DispatchAlertRequest(BaseModel):
+    to_email: str
+    alert_type: str
+    severity: str = "HIGH"
+    constituency: str = "National Scope (All Constituencies)"
+    message: str = ""
+    case_id: Optional[str] = None
+
+
+def _send_smtp_email(
+    to_email: str,
+    subject: str,
+    text_body: str,
+    html_body: str,
+) -> None:
+    """Send an email synchronously using configured SMTP credentials."""
+    sender = settings.SMTP_FROM or settings.SMTP_USER
+    msg = EmailMessage()
+    msg["Subject"] = subject
+    msg["From"] = f"ECI SatyaCheck Command <{sender}>"
+    msg["To"] = to_email
+    msg.set_content(text_body)
+    msg.add_alternative(html_body, subtype="html")
+
+    if settings.SMTP_PORT == 465:
+        with smtplib.SMTP_SSL(settings.SMTP_HOST, settings.SMTP_PORT, timeout=15) as server:
+            server.login(settings.SMTP_USER, settings.SMTP_PASSWORD)
+            server.send_message(msg)
+    else:
+        with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=15) as server:
+            if settings.SMTP_USE_TLS:
+                server.starttls()
+            server.login(settings.SMTP_USER, settings.SMTP_PASSWORD)
+            server.send_message(msg)
+
+
+@router.post("/dispatch-alert")
+async def dispatch_cyber_alert(
+    req: DispatchAlertRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    """Log an emergency cyber alert and dispatch email notification via SMTP if configured."""
+    to_email = req.to_email.strip()
+    if not EMAIL_RE.match(to_email):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid recipient email address.",
+        )
+
+    case_id = req.case_id or f"ECI-ALERT-{uuid.uuid4().hex[:8].upper()}"
+    constituency = req.constituency.strip() or "National Scope (All Constituencies)"
+    severity = req.severity.strip().lower()
+    if severity not in ("low", "medium", "high", "critical"):
+        severity = "high"
+
+    directive = (
+        req.message.strip()
+        or "Immediate takedown compliance requested under IT Act §79(3)(b) and RPA §126."
+    )
+
+    incident = Incident(
+        incident_type=req.alert_type,
+        severity=severity,
+        constituency=constituency,
+        mcc_filed=True,
+        notes=f"[{case_id}] Dispatched to {to_email}: {directive}",
+    )
+    db.add(incident)
+    await db.flush()
+
+    if not settings.SMTP_USER or not settings.SMTP_PASSWORD:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "reason": "SMTP_NOT_CONFIGURED",
+                "message": "Backend SMTP credentials are not configured in .env.",
+                "case_id": case_id,
+                "logged": True,
+            },
+        )
+
+    subject = f"Cyber Alert [{req.alert_type}] — ECI SatyaCheck ({case_id})"
+    text_body = (
+        f"OFFICIAL CYBER SECURITY ENFORCEMENT NOTICE\n"
+        f"ECI SatyaCheck Digital Verification Cell\n\n"
+        f"Case ID: {case_id}\n"
+        f"Incident Category: {req.alert_type}\n"
+        f"Priority Tier: {severity.upper()}\n"
+        f"Constituency / Scope: {constituency}\n\n"
+        f"Directives:\n{directive}\n\n"
+        f"Issued under IT Act §79(3)(b) and Representation of the People Act §126.\n"
+    )
+    html_body = f"""
+    <div style="margin:0;padding:24px 12px;background-color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+      <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="max-width:620px;margin:0 auto;background-color:#ffffff;border-radius:14px;overflow:hidden;border:1px solid #cbd5e1;">
+        <tr>
+          <td style="padding:0;">
+            <table role="presentation" cellpadding="0" cellspacing="0" width="100%">
+              <tr>
+                <td width="33.33%" height="5" style="background-color:#FF671F;font-size:0;line-height:0;">&nbsp;</td>
+                <td width="33.34%" height="5" style="background-color:#FFFFFF;font-size:0;line-height:0;">&nbsp;</td>
+                <td width="33.33%" height="5" style="background-color:#046A38;font-size:0;line-height:0;">&nbsp;</td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+        <tr>
+          <td style="background-color:#0B2545;padding:24px 28px;border-bottom:3px solid #FF671F;">
+            <table role="presentation" cellpadding="0" cellspacing="0" width="100%">
+              <tr>
+                <td>
+                  <div style="font-size:11px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;color:#FCD34D;margin-bottom:6px;">
+                    Election Commission of India · I4C Cyber Command
+                  </div>
+                  <div style="font-size:20px;font-weight:800;color:#ffffff;line-height:1.3;">
+                    Emergency Cyber Enforcement Alert
+                  </div>
+                  <div style="font-size:12px;color:#cbd5e1;margin-top:6px;font-family:'Courier New',monospace;">
+                    Case Ref: <strong style="color:#ffffff;">{html.escape(case_id)}</strong>
+                  </div>
+                </td>
+                <td align="right" valign="top">
+                  <span style="display:inline-block;padding:6px 12px;border-radius:999px;background-color:#dc2626;color:#ffffff;font-size:11px;font-weight:800;letter-spacing:0.8px;text-transform:uppercase;">
+                    {html.escape(severity.upper())} PRIORITY
+                  </span>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:26px 28px;color:#1e293b;font-size:14px;line-height:1.6;">
+            <p style="margin:0 0 12px 0;font-weight:700;color:#0B2545;font-size:15px;">Dear Nodal Officer,</p>
+            <p style="margin:0 0 20px 0;color:#334155;">
+              This is an official cyber security enforcement directive issued by the <strong>ECI SatyaCheck Digital Verification Cell</strong>. An election-integrity incident has been logged and flagged for immediate statutory action.
+            </p>
+            <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;margin-bottom:20px;">
+              <tr>
+                <td style="padding:14px 18px;border-bottom:1px solid #e2e8f0;font-size:11px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:#475569;">
+                  Incident Dossier Summary
+                </td>
+              </tr>
+              <tr>
+                <td style="padding:14px 18px;">
+                  <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="font-size:13px;">
+                    <tr>
+                      <td style="padding:6px 0;color:#64748b;width:40%;font-weight:600;">Incident Category</td>
+                      <td style="padding:6px 0;color:#0f172a;font-weight:700;">{html.escape(req.alert_type)}</td>
+                    </tr>
+                    <tr>
+                      <td style="padding:6px 0;color:#64748b;font-weight:600;">Constituency / Scope</td>
+                      <td style="padding:6px 0;color:#0f172a;font-weight:700;">{html.escape(constituency)}</td>
+                    </tr>
+                    <tr>
+                      <td style="padding:6px 0;color:#64748b;font-weight:600;">Priority Tier</td>
+                      <td style="padding:6px 0;color:#dc2626;font-weight:800;">{html.escape(severity.upper())}</td>
+                    </tr>
+                  </table>
+                </td>
+              </tr>
+            </table>
+            <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="background-color:#fffbeb;border:1px solid #fde68a;border-left:4px solid #f59e0b;border-radius:8px;margin-bottom:22px;">
+              <tr>
+                <td style="padding:14px 16px;">
+                  <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.8px;color:#92400e;margin-bottom:6px;">
+                    Enforcement Directives &amp; Evidence
+                  </div>
+                  <div style="font-size:13.5px;color:#451a03;line-height:1.55;">
+                    {html.escape(directive)}
+                  </div>
+                </td>
+              </tr>
+            </table>
+            <div style="padding:12px 16px;background-color:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;font-size:12px;color:#1e3a8a;">
+              <strong>Statutory Compliance Notice:</strong> Action required under <strong>IT Act §79(3)(b)</strong>, <strong>IT Rules 2021</strong>, and <strong>Representation of the People Act §126</strong>. Recorded in the National FIR &amp; MCC Enforcement Ledger.
+            </div>
+          </td>
+        </tr>
+        <tr>
+          <td style="background-color:#f8fafc;padding:16px 28px;border-top:1px solid #e2e8f0;font-size:11px;color:#64748b;text-align:center;">
+            <strong>SatyaCheck · Election Commission of India</strong> — Automated Cyber Integrity Dispatch
+          </td>
+        </tr>
+      </table>
+    </div>
+    """
+
+    try:
+        await asyncio.to_thread(_send_smtp_email, to_email, subject, text_body, html_body)
+    except Exception as exc:
+        logger.error("SMTP dispatch failed for %s: %s", to_email, exc)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail={
+                "reason": "SMTP_DELIVERY_FAILED",
+                "message": f"SMTP delivery failed: {exc}",
+                "case_id": case_id,
+                "logged": True,
+            },
+        ) from exc
+
+    logger.info("Dispatched cyber alert %s to %s via SMTP", case_id, to_email)
+    return {
+        "status": "sent",
+        "method": "smtp",
+        "case_id": case_id,
+        "to_email": to_email,
+        "logged": True,
+    }

@@ -9,6 +9,7 @@
  */
 
 import React, { useState, useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import {
   FileText, Download, Eye, EyeOff, X, Shield,
   AlertTriangle, CheckCircle, MapPin, User, Clock,
@@ -665,14 +666,15 @@ export default function FIRGenerator({ caseData, onClose, standalone }) {
     )
   }
 
-  // Modal
-  return (
-    <div style={{ position: 'fixed', inset: 0, zIndex: 9998, background: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(6px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}
+  // Modal (rendered in document.body portal so header/nav/footer never overlap it)
+  return createPortal(
+    <div style={{ position: 'fixed', inset: 0, zIndex: 99999, background: 'rgba(2,6,23,0.75)', backdropFilter: 'blur(6px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}
       onClick={e => e.target === e.currentTarget && onClose?.()}>
-      <div style={{ width: '100%', maxWidth: 760, maxHeight: '92vh', background: '#13161E', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 16, overflow: 'hidden', display: 'flex', flexDirection: 'column', boxShadow: '0 28px 90px rgba(0,0,0,0.6)', animation: 'bubbleIn 0.25s ease' }}>
+      <div style={{ width: '100%', maxWidth: 780, maxHeight: '90vh', background: '#13161E', border: '1px solid rgba(255,255,255,0.12)', borderRadius: 16, overflow: 'hidden', display: 'flex', flexDirection: 'column', boxShadow: '0 28px 90px rgba(0,0,0,0.65)', animation: 'bubbleIn 0.25s ease' }}>
         {content}
       </div>
       <style>{`@keyframes bubbleIn { from{opacity:0;transform:scale(0.95)} to{opacity:1;transform:scale(1)} }`}</style>
-    </div>
+    </div>,
+    document.body
   )
 }

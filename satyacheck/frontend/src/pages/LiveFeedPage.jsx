@@ -41,8 +41,47 @@ export default function LiveFeedPage({ lang = 'EN' }) {
   const [filter, setFilter]         = useState('all')
   const [counter, setCounter]       = useState({ total: 2847, deepfakes: 312, critical: 8 })
   const [newAlert, setNewAlert]     = useState(null)
+  const [sseConnected, setSseConnected] = useState(false)
   const feedRef                     = useRef(null)
   const templateIdx                 = useRef(0)
+
+  // Real-time Server-Sent Events (SSE) subscription for live backend incidents
+  useEffect(() => {
+    const apiBase = import.meta.env.VITE_API_URL || ''
+    const es = new EventSource(`${apiBase}/api/events/stream`)
+    es.addEventListener('connected', () => setSseConnected(true))
+    es.addEventListener('incident', (evt) => {
+      try {
+        const msg = JSON.parse(evt.data)
+        const inc = msg.data || {}
+        const timeStr = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+        const liveItem = {
+          id: inc.id || Date.now(),
+          time: timeStr,
+          type: (inc.type || 'DEEPFAKE VIDEO').toUpperCase(),
+          state: inc.state || 'National',
+          constituency: inc.constituency || 'Live Detection',
+          severity: inc.severity || 'high',
+          reach: inc.estimated_reach ? `${Math.round(inc.estimated_reach / 1000)}K` : '15K',
+          platform: 'SatyaCheck Live',
+          subject: inc.subject_name || 'Flagged Media',
+          lang: 'Live',
+        }
+        setNewAlert(liveItem.id)
+        setAlerts(prev => [liveItem, ...prev].slice(0, 30))
+        setCounter(prev => ({
+          total: prev.total + 1,
+          deepfakes: prev.deepfakes + 1,
+          critical: liveItem.severity === 'critical' ? prev.critical + 1 : prev.critical,
+        }))
+        setTimeout(() => setNewAlert(null), 2500)
+      } catch {
+        // Ignore malformed SSE frame
+      }
+    })
+    es.onerror = () => setSseConnected(false)
+    return () => es.close()
+  }, [])
 
   // Live alert generator
   useEffect(() => {
@@ -82,6 +121,11 @@ export default function LiveFeedPage({ lang = 'EN' }) {
               <span className="text-xs font-black text-red-700 uppercase tracking-wider font-mono">
                 Live National Multi-Modal Surveillance Active
               </span>
+              {sseConnected && (
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                  SSE LIVE STREAM
+                </span>
+              )}
             </div>
             <h2 className="text-2xl sm:text-3xl font-black text-[#0B2545] tracking-tight">
               {lang === 'EN' ? 'National Cyber Intelligence & Alert Feed' : 'राष्ट्रीय साइबर इंटेलिजेंस एवं अलर्ट फीड'}

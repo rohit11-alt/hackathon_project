@@ -4,6 +4,7 @@ import { MessageCircle, X, Send, Minimize2, Bot, User,
          ChevronRight, RefreshCw, Shield, AlertTriangle,
          FileText, Search, Phone } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
+import api from '../utils/api'
 
 // ── System prompt — full SatyaCheck knowledge ────────────────
 const SYSTEM_PROMPT = `You are SatyaBot, the official AI assistant for SatyaCheck — India's real-time deepfake detection and misinformation alert platform built for the Election Commission of India (ECI).
@@ -100,12 +101,24 @@ function getLocalSatyaBotReply(userPrompt) {
   return "SatyaCheck is India's real-time deepfake election detection gateway built for the Election Commission of India.\n\n• **Verify Media**: Check suspicious videos, audio, or images.\n• **ECI Dashboard**: Live incident hotspot tracking.\n• **WhatsApp Bot**: Instant chat verification at +91 1950 SATYA.\n• **Emergency Helpline**: Call 1950 for urgent reports."
 }
 
-// ── Local AI Responder (zero failed network calls) ────────────
-async function callClaude(messages) {
-  await new Promise(r => setTimeout(r, 350))
+// ── Live Backend SatyaBot API with Offline Local Fallback ─────
+async function callSatyaBotApi(messages, lang = 'EN') {
   const lastMsg = messages[messages.length - 1]?.content || ''
+  try {
+    const { data } = await api.post('/chat', {
+      message: lastMsg,
+      lang,
+      history: messages.slice(-6),
+    })
+    if (data?.reply) return data.reply
+  } catch {
+    // Offline fallback below
+  }
+  await new Promise(r => setTimeout(r, 250))
   return getLocalSatyaBotReply(lastMsg)
 }
+
+const callClaude = callSatyaBotApi
 
 // ── Typing indicator ──────────────────────────────────────────
 function TypingDots() {

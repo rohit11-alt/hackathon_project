@@ -30,6 +30,8 @@ class Candidate(Base):
     voice_enrolled  = Column(Boolean, default=False)
     face_frames     = Column(Integer, default=0)      # number of indexed frames
     voice_minutes   = Column(Integer, default=0)      # minutes of audio indexed
+    face_embedding  = Column(JSON, nullable=True)     # normalized facial signature vector
+    voice_embedding = Column(JSON, nullable=True)     # normalized MFCC voice signature vector
 
     # Deepfake incident count
     deepfake_count  = Column(Integer, default=0)

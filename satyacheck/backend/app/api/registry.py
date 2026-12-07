@@ -11,12 +11,13 @@ import logging
 import uuid
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, or_
 
 from app.core.database import get_db
+from app.core.security import require_admin, require_analyst_or_above
 from app.models.candidate import Candidate
 
 logger = logging.getLogger(__name__)
@@ -144,7 +145,11 @@ async def search_candidates(
 
 
 @router.post("/candidates", status_code=201)
-async def add_candidate(data: CandidateCreate, db: AsyncSession = Depends(get_db)):
+async def add_candidate(
+    data: CandidateCreate,
+    db: AsyncSession = Depends(get_db),
+    _admin=Depends(require_admin),
+):
     """Add a new candidate to the registry."""
     candidate = Candidate(
         id=str(uuid.uuid4()),
@@ -161,6 +166,70 @@ async def add_candidate(data: CandidateCreate, db: AsyncSession = Depends(get_db
     await db.flush()
     logger.info("New candidate added: %s (%s)", data.name, data.party)
     return _candidate_to_dict(candidate)
+
+
+@router.post("/candidates/{candidate_id}/enroll")
+async def enroll_candidate_biometrics(
+    candidate_id: str,
+    file: UploadFile = File(...),
+    db: AsyncSession = Depends(get_db),
+    _user=Depends(require_analyst_or_above),
+):
+    """Enroll a reference face image or voice clip to build a candidate's biometric baseline."""
+    import os
+    import tempfile
+    import numpy as np
+    from pathlib import Path
+
+    res = await db.execute(select(Candidate).where(Candidate.id == candidate_id))
+    candidate = res.scalar_one_or_none()
+    if not candidate:
+        raise HTTPException(404, "Candidate not found")
+
+    ext = Path(file.filename or "").suffix.lower()
+    content = await file.read()
+    if not content:
+        raise HTTPException(400, "Empty biometric sample")
+
+    with tempfile.NamedTemporaryFile(delete=False, suffix=ext or ".bin") as tmp:
+        tmp.write(content)
+        tmp_path = tmp.name
+
+    try:
+        if ext in (".jpg", ".jpeg", ".png", ".webp"):
+            import cv2
+            img = cv2.imread(tmp_path)
+            if img is None:
+                raise HTTPException(400, "Could not decode reference image")
+            hsv = cv2.cvtColor(cv2.resize(img, (128, 128)), cv2.COLOR_BGR2HSV)
+            hist = cv2.calcHist([hsv], [0, 1], None, [16, 8], [0, 180, 0, 256]).flatten()
+            norm = float(np.linalg.norm(hist)) or 1.0
+            candidate.face_embedding = [round(float(x / norm), 5) for x in hist]
+            candidate.face_enrolled = True
+            candidate.face_frames = (candidate.face_frames or 0) + 1
+            mode = "face"
+        elif ext in (".mp3", ".wav", ".ogg", ".m4a", ".aac"):
+            import librosa
+            y, sr = librosa.load(tmp_path, sr=16000, duration=20.0)
+            mfcc = librosa.feature.mfcc(y=y, sr=sr, n_mfcc=20).mean(axis=1)
+            norm = float(np.linalg.norm(mfcc)) or 1.0
+            candidate.voice_embedding = [round(float(x / norm), 5) for x in mfcc]
+            candidate.voice_enrolled = True
+            candidate.voice_minutes = (candidate.voice_minutes or 0) + max(1, int(round(len(y) / sr / 60)) or 1)
+            mode = "voice"
+        else:
+            raise HTTPException(400, "Unsupported sample type. Upload JPG/PNG/WEBP (face) or MP3/WAV/OGG/M4A (voice).")
+
+        await db.flush()
+        return {
+            "enrolled": mode,
+            "candidate": _candidate_to_dict(candidate),
+        }
+    finally:
+        try:
+            os.remove(tmp_path)
+        except OSError:
+            pass
 
 
 @router.get("/stats")

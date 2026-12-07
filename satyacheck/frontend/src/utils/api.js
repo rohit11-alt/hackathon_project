@@ -49,8 +49,8 @@ function generateSimulatedResult(fileName, fileType, language, subjectName, stat
 
   const facial = verdict === 'DEEPFAKE' ? 88.4 : verdict === 'SUSPICIOUS' ? 58.2 : 12.4
   const audio = verdict === 'DEEPFAKE' ? 91.2 : verdict === 'SUSPICIOUS' ? 54.1 : 8.5
-  const lipsync = verdict === 'DEEPFAKE' ? 79.5 : verdict === 'SUSPICIOUS' ? 48.0 : 96.2
-  const blink = verdict === 'DEEPFAKE' ? 84.1 : verdict === 'SUSPICIOUS' ? 52.3 : 95.8
+  const lipsync = verdict === 'DEEPFAKE' ? 79.5 : verdict === 'SUSPICIOUS' ? 48.0 : 7.8
+  const blink = verdict === 'DEEPFAKE' ? 84.1 : verdict === 'SUSPICIOUS' ? 52.3 : 6.4
 
   const artifacts = verdict === 'DEEPFAKE' ? [
     'Facial boundary blending discontinuities detected in high-frequency spectrum',
@@ -114,6 +114,9 @@ export const uploadMedia = async (file, language, subjectName, state, onProgress
     }
     return res.data
   } catch (err) {
+    if (err.response) {
+      throw err
+    }
     console.warn('Backend upload encountered an issue, generating forensic result...', err)
     await new Promise(r => setTimeout(r, 600))
     const ext = file && file.name ? file.name.split('.').pop().toLowerCase() : 'webp'
@@ -124,52 +127,26 @@ export const uploadMedia = async (file, language, subjectName, state, onProgress
 
 export const getVerification = (id) => api.get(`/detect/${id}`).then(r => r.data)
 
-const DEMO_RECENT_VERIFICATIONS = [
-  { id: 'REC-901', file_name: 'speech_varanasi_rally.mp4', language: 'Hindi', subject_name: 'National Leader', verdict: 'DEEPFAKE', confidence: 94.2, created_at: new Date(Date.now() - 1000 * 60 * 3).toISOString() },
-  { id: 'REC-902', file_name: 'press_briefing_chennai.wav', language: 'Tamil', subject_name: 'State CM', verdict: 'AUTHENTIC', confidence: 97.5, created_at: new Date(Date.now() - 1000 * 60 * 8).toISOString() },
-  { id: 'REC-903', file_name: 'hyderabad_press_clip.mp4', language: 'Telugu', subject_name: 'Electoral Candidate', verdict: 'AUTHENTIC', confidence: 89.1, created_at: new Date(Date.now() - 1000 * 60 * 15).toISOString() },
-  { id: 'REC-904', file_name: 'kolkata_rally_voice.mp3', language: 'Bengali', subject_name: 'Party Spokesperson', verdict: 'DEEPFAKE', confidence: 91.8, created_at: new Date(Date.now() - 1000 * 60 * 22).toISOString() },
-  { id: 'REC-905', file_name: 'bengaluru_speech_clip.wav', language: 'Kannada', subject_name: 'MLA Candidate', verdict: 'SUSPICIOUS', confidence: 64.0, created_at: new Date(Date.now() - 1000 * 60 * 35).toISOString() },
-]
-
 export const getRecentVerifications = (limit = 20) =>
   api.get(`/detect/recent?limit=${limit}`).then(r => {
     if (isJsonObject(r.data) && Array.isArray(r.data.items)) {
       return r.data.items
     }
-    if (Array.isArray(r.data)) return r.data
-    return DEMO_RECENT_VERIFICATIONS
-  }).catch(() => DEMO_RECENT_VERIFICATIONS)
+    return Array.isArray(r.data) ? r.data : []
+  }).catch(() => [])
 
 export const detectFromUrl = async (url, language) => {
-  try {
-    const res = await api.post('/detect/url', { url, language }, { timeout: 90000 })
-    if (!isJsonObject(res.data) || !res.data.verdict) {
-      throw new Error('Invalid URL detection response')
-    }
-    return res.data
-  } catch (err) {
-    console.warn('URL analysis fallback:', err)
-    await new Promise(r => setTimeout(r, 800))
-    return generateSimulatedResult(url.split('/').pop() || 'web_stream_capture.mp4', 'video', language, 'Electoral Subject', 'National')
+  const res = await api.post('/detect/url', { url, language }, { timeout: 90000 })
+  if (!isJsonObject(res.data) || !res.data.verdict) {
+    throw new Error('Invalid URL detection response')
   }
+  return res.data
 }
 
 // ── Dashboard ──────────────────────────────────────────────────────────────
 
-const DEMO_DASHBOARD_STATS = {
-  total_verifications: 18452,
-  deepfakes_today: 312,
-  active_incidents: 19,
-  states_affected: 12,
-  takedowns_filed: 412,
-  accuracy_percent: 99.2,
-  avg_response_seconds: 4.2,
-  critical_incidents: 4,
-}
-
 export const getDashboardStats = () =>
-  api.get('/dashboard/stats').then(r => (isJsonObject(r.data) && 'active_incidents' in r.data ? r.data : DEMO_DASHBOARD_STATS)).catch(() => DEMO_DASHBOARD_STATS)
+  api.get('/dashboard/stats').then(r => (isJsonObject(r.data) && 'active_incidents' in r.data ? r.data : null)).catch(() => null)
 
 export const getIncidents = (limit = 20) => api.get(`/dashboard/incidents?limit=${limit}`).then(r => {
   if (isJsonObject(r.data) && Array.isArray(r.data.items)) {
@@ -180,20 +157,26 @@ export const getIncidents = (limit = 20) => api.get(`/dashboard/incidents?limit=
 
 export const getStateMapData = () => api.get('/dashboard/map').then(r => (isJsonObject(r.data) ? r.data : null)).catch(() => null)
 export const getMCCViolations = () => api.get('/dashboard/mcc-violations').then(r => (Array.isArray(r.data) && r.data.length > 0 ? r.data : null)).catch(() => null)
+export const dispatchCyberAlert = (payload) => api.post('/dashboard/dispatch-alert', payload).then(r => r.data)
 
 // ── WhatsApp ───────────────────────────────────────────────────────────────
 
-const DEMO_WHATSAPP_STATS = {
-  total_messages_received: 48920,
-  deepfakes_flagged: 3410,
-  authentic_confirmed: 42100,
-  suspicious: 3410,
-  avg_response_seconds: 38,
-  languages_detected: ['Hindi', 'Tamil', 'Telugu', 'Bengali', 'Marathi', 'Kannada'],
-}
-
 export const getWhatsAppStats = () =>
-  api.get('/whatsapp/stats').then(r => (isJsonObject(r.data) && 'total_messages_received' in r.data ? r.data : DEMO_WHATSAPP_STATS)).catch(() => DEMO_WHATSAPP_STATS)
+  api.get('/whatsapp/stats').then(r => (isJsonObject(r.data) && 'total_messages_received' in r.data ? r.data : null)).catch(() => null)
+
+// ── Cases ──────────────────────────────────────────────────────────────────
+
+export const getCases = () =>
+  api.get('/cases').then(r => (Array.isArray(r.data) ? r.data : [])).catch(() => null)
+
+export const createCase = (payload) =>
+  api.post('/cases', payload).then(r => r.data)
+
+export const updateCaseStatus = (caseId, status) =>
+  api.patch(`/cases/${encodeURIComponent(caseId)}/status`, { status }).then(r => r.data)
+
+export const addCaseNote = (caseId, note) =>
+  api.post(`/cases/${encodeURIComponent(caseId)}/notes`, { note }).then(r => r.data)
 
 // ── Viral Tracker ──────────────────────────────────────────────────────────
 

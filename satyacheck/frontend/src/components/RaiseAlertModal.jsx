@@ -1,15 +1,17 @@
 import React, { useState, useRef, useEffect } from 'react'
 import { createPortal } from 'react-dom'
-import { X, Mail, AlertTriangle, Send, CheckCircle, ChevronDown, ExternalLink, ShieldAlert, Landmark, Radio } from 'lucide-react'
+import { X, Mail, AlertTriangle, Send, CheckCircle, ChevronDown, ExternalLink, ShieldAlert, Copy } from 'lucide-react'
 import clsx from 'clsx'
+import toast from 'react-hot-toast'
+import { dispatchCyberAlert } from '../utils/api'
 
 // ─── EMAILJS CREDENTIALS ──────────────────────────────────────────────────────
-const EMAILJS_SERVICE_ID  = 'service_tfrcqma'
-const EMAILJS_TEMPLATE_ID = 'template_kpbm6ta'
-const EMAILJS_PUBLIC_KEY  = '6S7yzO3oXDv1eiKKM'
+const EMAILJS_SERVICE_ID  = import.meta.env.VITE_EMAILJS_SERVICE_ID  || 'service_u7kb1vb'
+const EMAILJS_TEMPLATE_ID = import.meta.env.VITE_EMAILJS_TEMPLATE_ID || 'template_23dlac6'
+const EMAILJS_PUBLIC_KEY  = import.meta.env.VITE_EMAILJS_PUBLIC_KEY  || '50g50xFCEIvZQPOIW'
 // ─────────────────────────────────────────────────────────────────────────────
 
-const ADMIN_EMAIL = 'syedsaniya818@gmail.com'
+const ADMIN_EMAIL = import.meta.env.VITE_ADMIN_EMAIL || 'chowdhuryrohit1011@gmail.com'
 
 const ALERT_TYPES = [
   { value: 'deepfake_video',     label: 'Deepfake Video Broadcast',  icon: '🎬', severity: 'critical' },
@@ -46,6 +48,7 @@ export default function RaiseAlertModal({ onClose }) {
   const [errors, setErrors]             = useState({})
   const [dropdownOpen, setDropdownOpen] = useState(false)
   const [sendError, setSendError]       = useState('')
+  const [deliveryInfo, setDeliveryInfo] = useState({ caseId: '', method: '', loggedInLedger: false })
   const overlayRef  = useRef(null)
   const dropdownRef = useRef(null)
 
@@ -75,11 +78,47 @@ export default function RaiseAlertModal({ onClose }) {
     if (validate()) setStep('confirm')
   }
 
+  const buildMailtoHref = () => {
+    const sel = ALERT_TYPES.find(t => t.value === alertType)
+    const label = sel?.label || alertType
+    const scope = constituency.trim() || 'National Scope (All Constituencies)'
+    const directive = message.trim() || 'Immediate takedown compliance requested under IT Act §79(3)(b) and RPA §126.'
+    const subject = `Cyber Alert [${label}] — ECI SatyaCheck`
+    const body = [
+      'Dear Nodal Officer,',
+      '',
+      `This is an official cyber security enforcement notice from the ECI SatyaCheck Digital Verification Cell.`,
+      `Incident Category: ${label}`,
+      `Priority Tier: ${sel?.severity?.toUpperCase() || 'HIGH'}`,
+      `Constituency / Scope: ${scope}`,
+      deliveryInfo.caseId ? `Case ID: ${deliveryInfo.caseId}` : null,
+      '',
+      `Directives: ${directive}`,
+      '',
+      'Issued under IT Act §79(3)(b) and Representation of the People Act §126.',
+    ].filter(Boolean).join('\n')
+    return `mailto:${encodeURIComponent(userEmail.trim())}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
+  }
+
+  const handleCopyNotice = async () => {
+    const sel = ALERT_TYPES.find(t => t.value === alertType)
+    const scope = constituency.trim() || 'National Scope (All Constituencies)'
+    const directive = message.trim() || 'Immediate takedown compliance requested under IT Act §79(3)(b) and RPA §126.'
+    const text = `TO: ${userEmail.trim()}\nSUBJECT: Cyber Alert [${sel?.label || alertType}] — ECI SatyaCheck\nCONSTITUENCY: ${scope}\n\n${directive}`
+    try {
+      await navigator.clipboard.writeText(text)
+      toast.success('Notice copied to clipboard')
+    } catch {
+      toast.error('Unable to copy to clipboard')
+    }
+  }
+
   const handleSend = async () => {
     setStep('sending')
     setSendError('')
 
     const sel = ALERT_TYPES.find(t => t.value === alertType)
+    const caseId = `ECI-ALERT-${Date.now().toString(36).toUpperCase()}`
     const params = {
       to_email:     userEmail.trim(),
       from_email:   ADMIN_EMAIL,
@@ -88,19 +127,42 @@ export default function RaiseAlertModal({ onClose }) {
       constituency: constituency.trim() || 'National Scope (All Constituencies)',
       message:      message.trim() || 'Immediate takedown compliance requested under IT Act §79(3)(b) and RPA §126.',
       timestamp:    new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }),
-      case_id:      `ECI-ALERT-${Date.now().toString(36).toUpperCase()}`,
+      case_id:      caseId,
     }
 
+    let loggedInLedger = false
+
+    // 1. Try backend SMTP gateway first (also logs incident in ECI ledger)
+    try {
+      const res = await dispatchCyberAlert(params)
+      if (res?.status === 'sent') {
+        setDeliveryInfo({ caseId: res.case_id || caseId, method: 'Backend SMTP Gateway', loggedInLedger: true })
+        setStep('sent')
+        return
+      }
+    } catch (backendErr) {
+      const detail = backendErr?.response?.data?.detail
+      if (detail?.logged) loggedInLedger = true
+      console.warn('Backend SMTP dispatch unavailable, falling back to EmailJS:', detail || backendErr?.message)
+    }
+
+    // 2. Fallback to EmailJS relay
     try {
       const ejs = await loadEmailJS()
-      await ejs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, params)
+      await ejs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, params, { publicKey: EMAILJS_PUBLIC_KEY })
+      setDeliveryInfo({ caseId, method: 'EmailJS Relay', loggedInLedger })
       setStep('sent')
     } catch (err) {
       console.error(err)
+      const rawMsg = err?.text || err?.message || 'Unknown network error'
+      const isGmailGrant = /invalid grant|insufficient authentication/i.test(rawMsg)
+      setDeliveryInfo({ caseId, method: '', loggedInLedger })
       setSendError(
         EMAILJS_SERVICE_ID === 'YOUR_SERVICE_ID'
           ? 'EmailJS is not configured yet. Verify your Service ID and Template ID.'
-          : `Transmission failed: ${err?.text || err?.message || 'Unknown network error'}. Please check EmailJS service limits.`
+          : isGmailGrant
+            ? `EmailJS service (${EMAILJS_SERVICE_ID}) Gmail authorization expired. Connect ${ADMIN_EMAIL} in EmailJS and set VITE_EMAILJS_* in frontend/.env.local, or configure SMTP_USER=${ADMIN_EMAIL} in backend/.env. You can still dispatch immediately using your email client below.`
+            : `Transmission failed: ${rawMsg}. Configure SMTP in backend/.env or dispatch via your email client below.`
       )
       setStep('error')
     }
@@ -404,8 +466,14 @@ export default function RaiseAlertModal({ onClose }) {
               </div>
 
               <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-left text-xs space-y-2 font-mono text-slate-700">
+                {deliveryInfo.caseId && (
+                  <div className="flex justify-between"><span>Case ID:</span> <strong className="text-slate-900">{deliveryInfo.caseId}</strong></div>
+                )}
                 <div className="flex justify-between"><span>Incident Type:</span> <strong className="text-slate-900">{selType?.label}</strong></div>
                 <div className="flex justify-between"><span>Priority Tier:</span> <strong className="text-amber-700">{sev?.label}</strong></div>
+                {deliveryInfo.method && (
+                  <div className="flex justify-between"><span>Channel:</span> <strong className="text-[#0B2545]">{deliveryInfo.method}</strong></div>
+                )}
                 <div className="flex justify-between"><span>Status:</span> <strong className="text-emerald-700 font-bold">DISPATCHED · ACTIVE</strong></div>
               </div>
 
@@ -432,11 +500,32 @@ export default function RaiseAlertModal({ onClose }) {
               <div className="w-14 h-14 rounded-full bg-red-100 border-2 border-red-500 flex items-center justify-center mx-auto text-red-600">
                 <AlertTriangle size={30} />
               </div>
-              <div className="font-extrabold text-base text-red-900">Transmission Unsuccessful</div>
+              <div className="font-extrabold text-base text-red-900">Automated Relay Unavailable</div>
               <div className="text-xs text-red-800 p-3.5 rounded-xl bg-red-50 border border-red-200 text-left leading-relaxed font-medium">
                 {sendError}
+                {deliveryInfo.loggedInLedger && (
+                  <div className="mt-2 pt-2 border-t border-red-200 text-emerald-800 font-semibold">
+                    ✓ Incident logged in ECI Command Ledger ({deliveryInfo.caseId}).
+                  </div>
+                )}
               </div>
-              <div className="flex gap-3 pt-2">
+              <div className="flex gap-2.5 pt-1">
+                <a
+                  href={buildMailtoHref()}
+                  onClick={() => setStep('sent')}
+                  className="px-4 py-2.5 rounded-xl bg-[#0B2545] hover:bg-[#133E72] text-white text-xs font-bold transition flex items-center justify-center gap-1.5 shadow-md flex-1 no-underline"
+                >
+                  <ExternalLink size={14} /> <span>Open in Email App</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={handleCopyNotice}
+                  className="px-4 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition cursor-pointer flex items-center justify-center gap-1.5"
+                >
+                  <Copy size={14} /> <span>Copy Notice</span>
+                </button>
+              </div>
+              <div className="flex gap-3 pt-1">
                 <button 
                   onClick={() => setStep('confirm')} 
                   className="px-4 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition cursor-pointer flex-1"

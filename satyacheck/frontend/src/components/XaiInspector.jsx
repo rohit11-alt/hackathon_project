@@ -65,13 +65,19 @@ const ANOMALY_TIMESTAMPS = [
   }
 ]
 
-export default function XaiInspector() {
+export default function XaiInspector({ verification = null }) {
+  const anomalies = (verification?.xai_anomalies && verification.xai_anomalies.length > 0)
+    ? verification.xai_anomalies
+    : ANOMALY_TIMESTAMPS
   const [selectedAnomalyIndex, setSelectedAnomalyIndex] = useState(0)
   const [activeTab, setActiveTab] = useState('video') // video | audio
   const [isPlaying, setIsPlaying] = useState(false)
   const [zoomHeatmap, setZoomHeatmap] = useState(true)
 
-  const currentAnomaly = ANOMALY_TIMESTAMPS[selectedAnomalyIndex]
+  const safeIndex = Math.min(selectedAnomalyIndex, anomalies.length - 1)
+  const currentAnomaly = anomalies[safeIndex] || ANOMALY_TIMESTAMPS[0]
+  const hasRealOverlay = Boolean(verification?.forensic_overlay)
+  const maxTimeline = Math.max(10, ...anomalies.map(a => Number(a.time) || 0))
 
   return (
     <div className="space-y-6">
@@ -123,7 +129,19 @@ export default function XaiInspector() {
           <div className="lg:col-span-8 space-y-4">
             <div className="relative aspect-video bg-slate-950 rounded-2xl overflow-hidden border-2 border-slate-800 shadow-xl flex items-center justify-center group">
               
-              {/* Simulated Video Frame with Face Representation */}
+              {/* Real Forensic Overlay (ELA / Face Scan) when available, else schematic face */}
+              {hasRealOverlay ? (
+                <div className="absolute inset-0 bg-slate-950 flex items-center justify-center">
+                  <img
+                    src={verification.forensic_overlay}
+                    alt="Real Forensic ELA & Face Localization Overlay"
+                    className={clsx(
+                      'w-full h-full object-contain transition-all duration-300',
+                      zoomHeatmap ? 'opacity-100 contrast-125' : 'opacity-65'
+                    )}
+                  />
+                </div>
+              ) : (
               <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-900/60 to-slate-950 flex items-center justify-center">
                 <div className="relative w-72 h-88 sm:w-80 sm:h-96 rounded-full bg-gradient-to-b from-amber-100/90 to-amber-200/80 border-4 border-slate-700/50 flex flex-col items-center justify-center shadow-inner overflow-hidden">
                   
@@ -157,6 +175,7 @@ export default function XaiInspector() {
                   )}
                 </div>
               </div>
+              )}
 
               {/* Bounding Box on Selected Anomaly */}
               <div
@@ -201,9 +220,9 @@ export default function XaiInspector() {
                 <div className="relative h-2 bg-slate-800 rounded-full cursor-pointer">
                   <div
                     className="absolute top-0 bottom-0 left-0 bg-saffron-500 rounded-full"
-                    style={{ width: `${(currentAnomaly.time / 47.0) * 100}%` }}
+                    style={{ width: `${Math.min(100, ((Number(currentAnomaly.time) || 0) / maxTimeline) * 100)}%` }}
                   />
-                  {ANOMALY_TIMESTAMPS.map((a, i) => (
+                  {anomalies.map((a, i) => (
                     <button
                       key={i}
                       onClick={() => setSelectedAnomalyIndex(i)}
@@ -239,7 +258,7 @@ export default function XaiInspector() {
 
             {/* Keyframe Anomaly Thumbnails Selector */}
             <div className="grid grid-cols-5 gap-2">
-              {ANOMALY_TIMESTAMPS.map((a, idx) => (
+              {anomalies.map((a, idx) => (
                 <button
                   key={idx}
                   onClick={() => setSelectedAnomalyIndex(idx)}

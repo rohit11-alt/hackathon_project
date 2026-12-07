@@ -227,6 +227,7 @@ export function CertificateDocument({ result }) {
             ['Jurisdiction / State',    result.state     || 'National ECI Ledger'],
             ['Audit Timestamp (IST)',   formatDate(result.created_at)],
             ['Perceptual Hash (pHash)', result.perceptual_hash || 'e3b0c44298fc1c149afb...'],
+            ['HMAC-SHA256 Seal',        result.cert_signature || 'LOCAL-SESSION'],
             ['Evidence Container',      (result.file_type || 'video') + ' stream'],
             ['Cryptographic Engine',    'SatyaCheck v2.0 §65B Certified'],
           ].map(([label, value]) => (
@@ -264,13 +265,24 @@ export function CertificateDocument({ result }) {
 
           {/* QR code */}
           <div style={{ textAlign: 'center' }}>
-            <MiniQR certId={certId}/>
-            <div style={{ fontSize: 9, color: '#4b5563', marginTop: 4, lineHeight: 1.4, fontWeight: 600 }}>
-              Scan to verify on<br/>ECI National Ledger
-            </div>
-            <div style={{ fontSize: 8.5, color: '#0B1E3B', fontFamily: 'monospace', marginTop: 2, fontWeight: 'bold' }}>
-              eci.gov.in/verify/{verifyId}
-            </div>
+            {(() => {
+              const verifyPath = `/verify-cert/${encodeURIComponent(result.id || verifyId)}${result.cert_signature ? `?sig=${encodeURIComponent(result.cert_signature)}` : ''}`
+              const verifyUrl = typeof window !== 'undefined' ? `${window.location.origin}${verifyPath}` : verifyPath
+              const qrSrc = `https://api.qrserver.com/v1/create-qr-code/?size=100x100&margin=3&data=${encodeURIComponent(verifyUrl)}`
+              return (
+                <>
+                  <a href={verifyPath} target="_blank" rel="noopener noreferrer" title="Verify §65B certificate">
+                    <img src={qrSrc} alt="Scan to verify §65B certificate" style={{ width: 84, height: 84, margin: '0 auto', border: '1px solid #d1d5db', borderRadius: 4, background: '#fff' }} />
+                  </a>
+                  <div style={{ fontSize: 9, color: '#4b5563', marginTop: 4, lineHeight: 1.4, fontWeight: 600 }}>
+                    Scan to verify on<br/>SatyaCheck Public Ledger
+                  </div>
+                  <a href={verifyPath} target="_blank" rel="noopener noreferrer" style={{ fontSize: 8.5, color: '#0B1E3B', fontFamily: 'monospace', marginTop: 2, fontWeight: 'bold', textDecoration: 'underline', display: 'inline-block' }}>
+                    /verify-cert/{verifyId}
+                  </a>
+                </>
+              )
+            })()}
           </div>
 
           {/* SatyaCheck stamp */}

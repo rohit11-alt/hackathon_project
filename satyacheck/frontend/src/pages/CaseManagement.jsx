@@ -1,5 +1,6 @@
-import React, { useState, useMemo } from 'react'
+import React, { useState, useMemo, useEffect } from 'react'
 import { createPortal } from 'react-dom'
+import { getCases, createCase, updateCaseStatus, addCaseNote } from '../utils/api'
 import FIRGenerator from './FIRGenerator'
 import {
   FolderOpen, AlertTriangle, Search, Filter, Plus, ChevronRight,
@@ -139,7 +140,7 @@ const ANALYSTS = [
 
 export default function CaseManagement() {
   const { user } = useAuth()
-  const [cases, setCases]         = useState(DEMO_CASES)
+  const [cases, setCases]         = useState([])
   const [selected, setSelected]   = useState(null)
   const [search, setSearch]       = useState('')
   const [filterStatus, setFS]     = useState('all')
@@ -149,26 +150,35 @@ export default function CaseManagement() {
   const [noteText, setNoteText]   = useState('')
   const [view, setView]           = useState('list') // 'list' | 'kanban'
 
+  useEffect(() => {
+    getCases().then(rows => {
+      if (Array.isArray(rows)) setCases(rows)
+    })
+  }, [])
+
   const filtered = useMemo(() => cases.filter(c => {
     const matchS = filterStatus === 'all' || c.status === filterStatus
     const matchP = filterPrio   === 'all' || c.priority === filterPrio
     const matchQ = !search || c.id.includes(search.toUpperCase()) ||
                    c.type.toLowerCase().includes(search.toLowerCase()) ||
-                   c.constituency.toLowerCase().includes(search.toLowerCase()) ||
+                   (c.constituency || '').toLowerCase().includes(search.toLowerCase()) ||
                    (c.subject || '').toLowerCase().includes(search.toLowerCase())
     return matchS && matchP && matchQ
   }), [cases, filterStatus, filterPrio, search])
 
   const selectedCase = cases.find(c => c.id === selected)
 
-  const advanceStatus = (caseId) => {
-    setCases(prev => prev.map(c => {
-      if (c.id !== caseId) return c
-      const nextStatus = STATUS[c.status]?.next
-      if (!nextStatus) return c
-      logAudit(user?.id || 'admin', 'CASE_STATUS', `${caseId} → ${nextStatus}`)
-      return { ...c, status: nextStatus, updatedAt: new Date().toISOString() }
-    }))
+  const advanceStatus = async (caseId) => {
+    const current = cases.find(c => c.id === caseId)
+    const nextStatus = current ? STATUS[current.status]?.next : null
+    if (!nextStatus) return
+    try {
+      const updated = await updateCaseStatus(caseId, nextStatus)
+      setCases(prev => prev.map(c => (c.id === caseId ? updated : c)))
+    } catch {
+      setCases(prev => prev.map(c => (c.id === caseId ? { ...c, status: nextStatus, updatedAt: new Date().toISOString() } : c)))
+    }
+    logAudit(user?.id || 'admin', 'CASE_STATUS', `${caseId} → ${nextStatus}`)
   }
 
   const assignCase = (caseId, analystId) => {
@@ -180,15 +190,21 @@ export default function CaseManagement() {
     logAudit(user?.id || 'admin', 'CASE_ASSIGN', `${caseId} assigned to ${analyst?.name}`)
   }
 
-  const addNote = (caseId) => {
+  const addNote = async (caseId) => {
     if (!noteText.trim()) return
-    setCases(prev => prev.map(c => c.id !== caseId ? c : {
-      ...c,
-      notes: [...c.notes, { author: user?.name || 'Officer', role: user?.role || 'admin', text: noteText.trim(), ts: new Date().toISOString() }],
-      updatedAt: new Date().toISOString(),
-    }))
-    logAudit(user?.id || 'admin', 'CASE_NOTE', `Note added to ${caseId}`)
+    const text = noteText.trim()
     setNoteText('')
+    try {
+      const updated = await addCaseNote(caseId, text)
+      setCases(prev => prev.map(c => (c.id === caseId ? updated : c)))
+    } catch {
+      setCases(prev => prev.map(c => c.id !== caseId ? c : {
+        ...c,
+        notes: [...c.notes, { author: user?.name || 'Officer', role: user?.role || 'admin', text, ts: new Date().toISOString() }],
+        updatedAt: new Date().toISOString(),
+      }))
+    }
+    logAudit(user?.id || 'admin', 'CASE_NOTE', `Note added to ${caseId}`)
   }
 
   const stats = {
@@ -383,21 +399,26 @@ export default function CaseManagement() {
       {showNew && (
         <NewCaseModal
           onClose={() => setShowNew(false)}
-          onSave={(nc) => {
-            const newCase = {
-              ...nc,
-              id: `CASE-${Math.floor(Math.random() * 9000 + 1000)}`,
-              status: 'open',
-              createdAt: new Date().toISOString(),
-              updatedAt: new Date().toISOString(),
-              notes: [],
-              evidence: [],
-              assignedTo: null,
-              assignedName: null,
-              verificationId: null,
+          onSave={async (nc) => {
+            try {
+              const created = await createCase(nc)
+              setCases(p => [created, ...p])
+              logAudit(user?.id || 'admin', 'CASE_CREATED', `Created case ${created.id}`)
+            } catch {
+              const newCase = {
+                ...nc,
+                id: `CASE-${Math.floor(Math.random() * 9000 + 1000)}`,
+                status: 'open',
+                createdAt: new Date().toISOString(),
+                updatedAt: new Date().toISOString(),
+                notes: [],
+                evidence: [],
+                assignedTo: null,
+                assignedName: null,
+                verificationId: null,
+              }
+              setCases(p => [newCase, ...p])
             }
-            setCases(p => [newCase, ...p])
-            logAudit(user?.id || 'admin', 'CASE_CREATED', `Created case ${newCase.id}`)
             setShowNew(false)
           }}
         />

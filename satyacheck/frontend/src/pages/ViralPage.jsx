@@ -11,8 +11,8 @@ export default function ViralPage() {
   const { data: stats } = usePolling(getViralStats,    10000)
   const [selected, setSelected] = useState(null)
 
-  const fingerprints = fps   || DEMO_FPS
-  const s            = stats || DEMO_STATS
+  const fingerprints = fps   || []
+  const s            = stats || {}
   const current      = selected != null ? fingerprints[selected] : fingerprints[0]
 
   return (

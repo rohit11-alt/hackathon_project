@@ -15,15 +15,16 @@ export default function RegistryPage() {
   const { data: cData } = useApi(getCandidates)
   const { data: sData } = useApi(getRegistryStats)
 
-  const candidates = cData || DEMO_CANDIDATES
-  const s          = sData || DEMO_STATS
+  const candidates = cData || []
+  const s          = sData || {}
 
   const filtered = candidates.filter(c => {
+    const q = query.toLowerCase()
     const matchQ = !query || 
-      c.name.toLowerCase().includes(query.toLowerCase()) ||
-      c.party.toLowerCase().includes(query.toLowerCase()) ||
-      c.state.toLowerCase().includes(query.toLowerCase()) ||
-      (c.constituency && c.constituency.toLowerCase().includes(query.toLowerCase()))
+      (c.name || '').toLowerCase().includes(q) ||
+      (c.party || '').toLowerCase().includes(q) ||
+      (c.state || '').toLowerCase().includes(q) ||
+      (c.constituency || '').toLowerCase().includes(q)
     
     if (filter === 'high')     return matchQ && c.risk_level === 'high'
     if (filter === 'enrolled') return matchQ && c.face_enrolled && c.voice_enrolled
@@ -70,7 +71,7 @@ export default function RegistryPage() {
       {/* ── Stats Row ── */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <StatCard 
-          value={s.total_candidates.toLocaleString()} 
+          value={(s.total_candidates ?? candidates.length ?? 0).toLocaleString()} 
           label="Registered Nominees" 
           sublabel="Indexed with ECI Affidavits" 
           delta="100% Phase 1-7" 
@@ -78,7 +79,7 @@ export default function RegistryPage() {
           color="text-[#0B2545]"
         />
         <StatCard 
-          value={s.face_enrolled.toLocaleString()} 
+          value={(s.face_enrolled ?? 0).toLocaleString()} 
           label="Face Prints Enrolled" 
           sublabel="3D Landmarks & Boundaries" 
           color="text-sky-700" 
@@ -86,7 +87,7 @@ export default function RegistryPage() {
           deltaUp
         />
         <StatCard 
-          value={s.voice_enrolled.toLocaleString()} 
+          value={(s.voice_enrolled ?? 0).toLocaleString()} 
           label="Voice Prints Enrolled" 
           sublabel="Mel-Spectrogram Bank" 
           color="text-purple-700" 
@@ -94,7 +95,7 @@ export default function RegistryPage() {
           deltaUp
         />
         <StatCard 
-          value={s.languages_covered} 
+          value={s.languages_covered ?? 15} 
           label="Official Languages" 
           sublabel="Eighth Schedule Recognized" 
           color="text-emerald-700" 
@@ -370,11 +371,11 @@ function BiometricProfile({ candidate: c }) {
       {/* Action buttons */}
       <div className="space-y-2 pt-1">
         <Link 
-          to="/forensic"
+          to="/cases"
           className="once-btn-saffron w-full text-xs py-2.5 flex items-center justify-center gap-2"
         >
           <FileText size={14} />
-          <span>View §65B Forensic Evidence Dossier</span>
+          <span>Open Case &amp; Incident Tracker</span>
         </Link>
         <button 
           onClick={() => toast.success(`Priority radar dispatch updated for ${c.name}. ECI Cybercell notified.`)}

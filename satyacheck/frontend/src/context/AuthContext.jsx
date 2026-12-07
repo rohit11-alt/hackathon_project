@@ -7,50 +7,6 @@ const AuthContext = createContext(null)
 const TOKEN_KEY = 'satyacheck_jwt_token'
 const SESSION_KEY = 'satyacheck_session'
 
-// Robust fallback accounts for instant login if backend is booting or unreachable
-const DEMO_FALLBACK = [
-  {
-    id: 'admin-001',
-    name: 'Rohit Chowdhury',
-    email: 'chowdhuryrohit1011@gmail.com',
-    password: 'Admin@123',
-    role: 'admin',
-    designation: 'Chief Electoral Officer',
-    state: 'Maharashtra',
-    avatar: 'RC',
-  },
-  {
-    id: 'admin-002',
-    name: 'System Admin',
-    email: 'admin@satyacheck.in',
-    password: 'Admin@SatyaCheck2026!',
-    role: 'admin',
-    designation: 'Chief Electoral Officer',
-    state: 'Maharashtra',
-    avatar: 'SA',
-  },
-  {
-    id: 'analyst-001',
-    name: 'Rahul Verma',
-    email: 'analyst@eci.gov.in',
-    password: 'Analyst@123',
-    role: 'analyst',
-    designation: 'Senior Forensic Analyst',
-    state: 'Uttar Pradesh',
-    avatar: 'RV',
-  },
-  {
-    id: 'viewer-001',
-    name: 'Souvik Saha',
-    email: 'viewer@gmail.com',
-    password: 'Viewer@123',
-    role: 'viewer',
-    designation: 'Citizen',
-    state: 'Delhi',
-    avatar: 'SS',
-  },
-]
-
 export function AuthProvider({ children }) {
   const [user, setUser]       = useState(null)
   const [loading, setLoading] = useState(true)
@@ -119,9 +75,7 @@ export function AuthProvider({ children }) {
       const token = data?.access_token || data?.token
 
       if (!data || typeof data !== 'object' || !token) {
-        const fallbackErr = new Error('Backend unavailable')
-        fallbackErr.isBackendUnavailable = true
-        throw fallbackErr
+        throw new Error('Authentication server returned an invalid response.')
       }
 
       sessionUser = {
@@ -142,39 +96,10 @@ export function AuthProvider({ children }) {
       }
       localStorage.setItem(TOKEN_KEY, token)
     } catch (err) {
-      // 2. If backend is not running, unreachable, or returned 404/HTML, use fallback demo account
-      const isNetworkOrTimeout =
-        err.isBackendUnavailable ||
-        !err.response ||
-        err.code === 'ECONNABORTED' ||
-        err.message?.includes('timeout') ||
-        err.response?.status === 404 ||
-        err.response?.status === 405 ||
-        err.response?.status >= 500
-      
-      if (isNetworkOrTimeout) {
-        const found = DEMO_FALLBACK.find(
-          u => u.email.toLowerCase() === cleanEmail && u.password === password
-        )
-        if (found) {
-          const { password: _, ...safeUser } = found
-          const fallbackToken = `mock_jwt_${safeUser.id}_${Date.now()}`
-          sessionUser = {
-            ...safeUser,
-            token: fallbackToken,
-            lastLogin: new Date().toISOString(),
-          }
-          axios.defaults.headers.common['Authorization'] = `Bearer ${fallbackToken}`
-          if (api.defaults) {
-            api.defaults.headers.common['Authorization'] = `Bearer ${fallbackToken}`
-          }
-          localStorage.setItem(TOKEN_KEY, fallbackToken)
-        } else {
-          throw new Error('Backend server is unreachable and no matching demo account was found.')
-        }
-      } else {
-        throw new Error(err.response?.data?.detail || 'Invalid email or password.')
+      if (!err.response || err.code === 'ECONNABORTED' || err.response?.status >= 500) {
+        throw new Error('Authentication server is unreachable. Please ensure the backend is running.')
       }
+      throw new Error(err.response?.data?.detail || 'Invalid email or password.')
     }
 
     const session = {

@@ -29,10 +29,24 @@ class Base(DeclarativeBase):
 
 
 async def init_db():
-    """Create all tables on startup."""
+    """Create all tables on startup and ensure new columns exist on SQLite."""
+    from sqlalchemy import text
     async with engine.begin() as conn:
-        from app.models import verification, candidate, incident, user  # noqa: F401
+        from app.models import verification, candidate, incident, user, case  # noqa: F401
         await conn.run_sync(Base.metadata.create_all)
+        if settings.DATABASE_URL.startswith("sqlite"):
+            migrations = [
+                ("verifications", "xai_payload", "TEXT"),
+                ("verifications", "forensic_overlay", "TEXT"),
+                ("candidates", "face_embedding", "JSON"),
+                ("candidates", "voice_embedding", "JSON"),
+            ]
+            for table, col, col_type in migrations:
+                res = await conn.execute(text(f"PRAGMA table_info({table})"))
+                cols = {row[1] for row in res.fetchall()}
+                if col not in cols:
+                    await conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col} {col_type}"))
+                    logger.info("Added column %s.%s", table, col)
     logger.info("Database initialized")
 
 

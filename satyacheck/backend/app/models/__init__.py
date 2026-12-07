@@ -1,1 +1,1 @@
-from app.models import verification, candidate, incident, user  # noqa: F401
+from app.models import verification, candidate, incident, user, case  # noqa: F401

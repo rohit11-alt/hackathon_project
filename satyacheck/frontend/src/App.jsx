@@ -14,9 +14,9 @@ const WhatsAppPage       = React.lazy(() => import('./pages/WhatsAppPage'))
 const ViralPage          = React.lazy(() => import('./pages/ViralPage'))
 const RegistryPage       = React.lazy(() => import('./pages/RegistryPage'))
 const LiveFeedPage       = React.lazy(() => import('./pages/LiveFeedPage'))
-const ForensicReportPage = React.lazy(() => import('./pages/ForensicReportPage'))
 const CaseManagement     = React.lazy(() => import('./pages/CaseManagement'))
 const FIRGenerator       = React.lazy(() => import('./pages/FIRGenerator'))
+const VerifyCertPage     = React.lazy(() => import('./pages/VerifyCertPage'))
 import LoginPage         from './pages/LoginPage'
 import SatyaBot          from './components/SatyaBot'
 import { useAuth }       from './context/AuthContext'
@@ -51,7 +51,6 @@ const NAV_ITEMS = [
   { to: '/',          icon: Search,          label: 'Verify',           hiLabel: 'सत्यापन' },
   { to: '/dashboard', icon: LayoutDashboard, label: 'ECI Command',      hiLabel: 'डैशबोर्ड' },
   { to: '/live',      icon: Radio,           label: 'Live Feed',        hiLabel: 'लाइव अलर्ट',   badge: 'LIVE' },
-  { to: '/forensic',  icon: FileText,        label: 'Forensics §65B',   hiLabel: 'साक्ष्य रिपोर्ट' },
   { to: '/cases',     icon: FolderOpen,      label: 'Cases',            hiLabel: 'केस' },
   { to: '/whatsapp',  icon: MessageSquare,   label: 'Helpline',         hiLabel: 'हेल्पलाइन' },
   { to: '/viral',     icon: Globe,           label: 'Spread Radar',     hiLabel: 'वायरल रडार' },
@@ -80,8 +79,11 @@ export default function App() {
     )
   }
 
-  // 2. Mandatory Login Guard: If not logged in, render LoginPage
-  if (!user) {
+  // 2. Public citizen routes ('/', '/whatsapp', '/login') are accessible without login;
+  // officer routes require authentication.
+  const publicPaths = ['/', '/whatsapp', '/login']
+  const isPublicRoute = publicPaths.includes(location.pathname) || location.pathname.startsWith('/verify-cert/')
+  if (!user && !isPublicRoute) {
     return <LoginPage lang={lang} />
   }
 
@@ -224,25 +226,35 @@ export default function App() {
               </kbd>
             </button>
 
-            {/* User Profile Pill */}
-            <div className="hidden sm:flex items-center space-x-2 bg-slate-50 dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 pl-2 pr-2.5 py-1 rounded-full text-xs shadow-xs">
-              <div className="w-6 h-6 rounded-full bg-[#0B2545] dark:bg-[#133E72] text-white font-bold text-xs flex items-center justify-center">
-                {user?.avatar || (user?.name ? user.name.slice(0, 2).toUpperCase() : 'U')}
+            {/* User Profile Pill / Sign In */}
+            {user ? (
+              <div className="hidden sm:flex items-center space-x-2 bg-slate-50 dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 pl-2 pr-2.5 py-1 rounded-full text-xs shadow-xs">
+                <div className="w-6 h-6 rounded-full bg-[#0B2545] dark:bg-[#133E72] text-white font-bold text-xs flex items-center justify-center">
+                  {user?.avatar || (user?.name ? user.name.slice(0, 2).toUpperCase() : 'U')}
+                </div>
+                <span className="font-extrabold text-[#0B2545] dark:text-slate-100 text-xs sm:text-sm max-w-[120px] truncate">
+                  {user?.name ? user.name.split(' ')[0] : 'Officer'}
+                </span>
+                <span className="text-[10px] px-2 py-0.5 bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-300 rounded-full font-bold uppercase tracking-wider">
+                  {user?.role || 'ADMIN'}
+                </span>
+                <button
+                  onClick={logout}
+                  title="Sign out"
+                  className="p-1 rounded-full text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors ml-0.5"
+                >
+                  <LogOut size={14} />
+                </button>
               </div>
-              <span className="font-extrabold text-[#0B2545] dark:text-slate-100 text-xs sm:text-sm max-w-[120px] truncate">
-                {user?.name ? user.name.split(' ')[0] : 'Officer'}
-              </span>
-              <span className="text-[10px] px-2 py-0.5 bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-300 rounded-full font-bold uppercase tracking-wider">
-                {user?.role || 'ADMIN'}
-              </span>
-              <button
-                onClick={logout}
-                title="Sign out"
-                className="p-1 rounded-full text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors ml-0.5"
+            ) : (
+              <Link
+                to="/login"
+                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#0B2545] text-white text-xs font-bold hover:bg-[#133E72] transition-colors shadow-xs"
               >
-                <LogOut size={14} />
-              </button>
-            </div>
+                <LogIn size={13} />
+                <span>Officer Sign In</span>
+              </Link>
+            )}
 
             {/* Mobile Hamburger Menu Button */}
             <button
@@ -295,12 +307,12 @@ export default function App() {
               <Route path="/"          element={<VerifyPage lang={lang} />}         />
               <Route path="/dashboard" element={<DashboardPage lang={lang} />}      />
               <Route path="/live"      element={<LiveFeedPage lang={lang} />}       />
-              <Route path="/forensic"  element={<ForensicReportPage lang={lang} />} />
               <Route path="/cases"     element={<CaseManagement lang={lang} />}     />
               <Route path="/fir"       element={<FIRGenerator standalone lang={lang} />} />
               <Route path="/whatsapp"  element={<WhatsAppPage lang={lang} />}       />
               <Route path="/viral"     element={<ViralPage lang={lang} />}          />
               <Route path="/registry"  element={<RegistryPage lang={lang} />}       />
+              <Route path="/verify-cert/:id" element={<VerifyCertPage />}           />
               <Route path="/login"     element={<LoginPage lang={lang} />}          />
               <Route path="*"          element={<VerifyPage lang={lang} />}         />
             </Routes>

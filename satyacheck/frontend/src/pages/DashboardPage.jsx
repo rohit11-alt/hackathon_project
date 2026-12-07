@@ -7,14 +7,15 @@ import SeverityBadge from '../components/SeverityBadge'
 import { usePolling, useApi } from '../hooks/useApi'
 import { getDashboardStats, getIncidents, getMCCViolations } from '../utils/api'
 import RaiseAlertModal from '../components/RaiseAlertModal'
+import HotspotRadar from '../components/HotspotRadar'
 
 export default function DashboardPage() {
   const { data: stats }     = usePolling(getDashboardStats, 8000)
   const { data: incidents } = usePolling(getIncidents,      5000)
   const { data: mccDocs }   = useApi(getMCCViolations)
 
-  const s    = stats    || DEMO_STATS
-  const feed = incidents || DEMO_INCIDENTS
+  const s    = stats    || {}
+  const feed = incidents || []
 
   const [alertOpen, setAlertOpen] = useState(false)
   const [issuedIds, setIssuedIds] = useState({})
@@ -25,7 +26,7 @@ export default function DashboardPage() {
       portal: 'SatyaCheck ECI Command Center',
       stats: s,
       active_incidents: feed,
-      mcc_takedowns: mccDocs || DEMO_MCC,
+      mcc_takedowns: mccDocs || [],
     }
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
     const url = URL.createObjectURL(blob)
@@ -43,7 +44,7 @@ export default function DashboardPage() {
   }
 
   const handleDispatchAll = () => {
-    const docs = mccDocs || DEMO_MCC
+    const docs = mccDocs || []
     const next = {}
     docs.forEach(d => { next[d.id] = true })
     setIssuedIds(next)
@@ -106,25 +107,7 @@ export default function DashboardPage() {
               </span>
             </div>
 
-            <div className="relative bg-[#07192E] rounded-2xl overflow-hidden h-[360px] border border-slate-700/60 flex items-center justify-center shadow-inner">
-              <svg viewBox="0 0 500 420" className="w-full h-full max-w-[460px]">
-                <path
-                  d="M120,40 L180,30 L240,35 L300,25 L360,40 L380,70 L390,110 L400,150 L390,190 L370,220 L360,260 L340,290 L320,320 L290,350 L260,370 L240,380 L220,360 L200,330 L180,300 L160,270 L140,240 L120,200 L100,160 L90,120 L100,80 Z"
-                  fill="rgba(255, 103, 31, 0.08)"
-                  stroke="rgba(255, 103, 31, 0.4)"
-                  strokeWidth="1.8"
-                />
-                {HOTSPOTS.map((h) => (
-                  <g key={h.state}>
-                    <circle cx={h.cx} cy={h.cy} r={h.r + 8} fill={`${h.color}25`} className="animate-pulse" />
-                    <circle cx={h.cx} cy={h.cy} r={h.r} fill={`${h.color}45`} stroke={h.color} strokeWidth="2" />
-                    <circle cx={h.cx} cy={h.cy} r={h.r * 0.45} fill={h.color} />
-                    <text x={h.cx + h.r + 7} y={h.cy - 1} fill="#FFFFFF" fontSize="11" fontWeight="bold" fontFamily="Plus Jakarta Sans">{h.state}</text>
-                    <text x={h.cx + h.r + 7} y={h.cy + 12} fill={h.color} fontSize="10" fontFamily="JetBrains Mono" fontWeight="bold">{h.count} cases</text>
-                  </g>
-                ))}
-              </svg>
-            </div>
+            <HotspotRadar />
 
             {/* Silence Period Bar */}
             <div className="flex items-center gap-3.5 bg-amber-50 border border-amber-200/90 rounded-xl p-4 text-slate-800">
@@ -178,7 +161,7 @@ export default function DashboardPage() {
               </div>
 
               <div className="space-y-2">
-                {(mccDocs || DEMO_MCC).map((doc) => {
+                {(mccDocs || []).map((doc) => {
                   const isIssued = issuedIds[doc.id]
                   const statusLabel = isIssued ? 'ISSUED' : doc.status.toUpperCase()
                   return (

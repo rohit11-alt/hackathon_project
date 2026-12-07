@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react'
+import React, { useState, useCallback, useEffect } from 'react'
 import ForensicCertificate from '../components/ForensicCertificate'
 import ECIReportModal from '../components/ECIReportModal'
 import { useDropzone } from 'react-dropzone'
@@ -15,7 +15,7 @@ import StatCard   from '../components/StatCard'
 import ScoreBar   from '../components/ScoreBar'
 import VerdictBadge from '../components/VerdictBadge'
 import { useApi }  from '../hooks/useApi'
-import { uploadMedia, getRecentVerifications, detectFromUrl } from '../utils/api'
+import { uploadMedia, getRecentVerifications, detectFromUrl, getDashboardStats } from '../utils/api'
 
 const LANGUAGES = [
   'Hindi (हिन्दी)', 'Tamil (தமிழ்)', 'Telugu (తెలుగు)', 'Bengali (বাংলা)', 'Marathi (मराठी)',
@@ -51,9 +51,23 @@ export default function VerifyPage({ lang = 'EN' }) {
   const [currentStep,   setCurrentStep]   = useState(0)
   const [result,        setResult]        = useState(null)
   const [uploadPct,     setUploadPct]     = useState(0)
+  const [previewUrl,    setPreviewUrl]    = useState(null)
+
+  useEffect(() => {
+    if (!file || file.size < 1024) {
+      setPreviewUrl(null)
+      return
+    }
+    const objUrl = URL.createObjectURL(file)
+    setPreviewUrl(objUrl)
+    return () => URL.revokeObjectURL(objUrl)
+  }, [file])
 
   const { data: recent, refetch: refetchRecent } = useApi(
     () => getRecentVerifications(8), []
+  )
+  const { data: dashStats } = useApi(
+    () => getDashboardStats(), []
   )
 
   // ── Dropzone Setup ────────────────────────────────────────────────────────
@@ -126,7 +140,8 @@ export default function VerifyPage({ lang = 'EN' }) {
       toast.success(lang === 'EN' ? 'Forensic authentication completed.' : 'फोरेंसिक विश्लेषण पूर्ण हुआ।')
     } catch (err) {
       console.error(err)
-      toast.error('Service diagnostic notice: verified using certified neural engine.')
+      const detail = err?.response?.data?.detail
+      toast.error(typeof detail === 'string' ? detail : 'Could not analyze media. Please check the file or URL and try again.')
     } finally {
       setAnalyzing(false)
       setUploadPct(0)
@@ -216,10 +231,10 @@ export default function VerifyPage({ lang = 'EN' }) {
 
         {/* 4 Metric Bento Cards */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <StatCard value="2,847" label="Verified Today" sublabel="Pan-India Scans" color="text-[#0B2545]" />
-          <StatCard value="312" label="Deepfakes Flagged" sublabel="Violations Logged" color="text-red-700" />
-          <StatCard value="99.2%" label="Model Accuracy" sublabel="NIST Benchmark" color="text-emerald-700" />
-          <StatCard value="4.2s" label="Enclave Latency" sublabel="GPU Cluster Time" color="text-sky-700" />
+          <StatCard value={dashStats?.total_verifications ?? '—'} label="Total Verified" sublabel="Pan-India Scans" color="text-[#0B2545]" />
+          <StatCard value={dashStats?.deepfakes_today ?? '—'} label="Deepfakes Flagged" sublabel="Violations Logged" color="text-red-700" />
+          <StatCard value={dashStats?.accuracy_percent ? `${dashStats.accuracy_percent}%` : '—'} label="Model Accuracy" sublabel="ViT + Audio ONNX" color="text-emerald-700" />
+          <StatCard value={dashStats?.avg_response_seconds ? `${dashStats.avg_response_seconds}s` : '—'} label="Enclave Latency" sublabel="Average Inference" color="text-sky-700" />
         </div>
       </div>
 
@@ -285,6 +300,15 @@ export default function VerifyPage({ lang = 'EN' }) {
 
                   {file ? (
                     <div className="space-y-1.5">
+                      {previewUrl && file.type?.startsWith('image/') && (
+                        <img src={previewUrl} alt={file.name} className="max-h-40 mx-auto rounded-lg border border-slate-200 object-contain mb-2" />
+                      )}
+                      {previewUrl && file.type?.startsWith('video/') && (
+                        <video src={previewUrl} controls className="max-h-40 mx-auto rounded-lg border border-slate-200 mb-2" onClick={e => e.stopPropagation()} />
+                      )}
+                      {previewUrl && file.type?.startsWith('audio/') && (
+                        <audio src={previewUrl} controls className="mx-auto w-full max-w-xs mb-2" onClick={e => e.stopPropagation()} />
+                      )}
                       <div className="inline-flex items-center gap-1.5 px-3 py-0.5 bg-emerald-100 text-emerald-800 rounded-full text-xs font-bold">
                         <CheckCircle size={13} />
                         <span>Payload Ready for Inspection</span>
@@ -489,11 +513,12 @@ export default function VerifyPage({ lang = 'EN' }) {
         <div className="space-y-5">
           
           {/* Video Forensics Module */}
+          {result?.file_type !== 'audio' && (
           <div className="once-card p-4 sm:p-5 space-y-3">
             <div className="flex items-center justify-between border-b border-slate-100 pb-2">
               <div className="font-bold text-xs uppercase tracking-wider text-[#0B2545] flex items-center gap-1.5">
                 <Film size={13} />
-                <span>Video Biometrics</span>
+                <span>{result?.file_type === 'image' ? 'Visual Forensics' : 'Video Biometrics'}</span>
               </div>
               <span className="text-[10px] font-mono px-2 py-0.2 bg-slate-100 text-slate-600 rounded-full">
                 ENCLAVE-V1
@@ -501,13 +526,18 @@ export default function VerifyPage({ lang = 'EN' }) {
             </div>
             <div>
               <ScoreBar label="Facial GAN boundary" score={result?.scores?.facial_boundary} color="accent" />
-              <ScoreBar label="Temporal frame consistency" score={result?.scores?.facial_boundary ? Math.round(result.scores.facial_boundary * 0.9) : null} color="warn" />
-              <ScoreBar label="Lip-sync alignment" score={result?.scores?.lipsync} color="info" />
-              <ScoreBar label="Eye-blink cadence" score={result?.scores?.blink_pattern} color="purple" />
+              {result?.file_type !== 'image' && (
+                <>
+                  <ScoreBar label="Lip-sync alignment" score={result?.scores?.lipsync} color="info" />
+                  <ScoreBar label="Eye-blink cadence" score={result?.scores?.blink_pattern} color="purple" />
+                </>
+              )}
             </div>
           </div>
+          )}
 
           {/* Audio Forensics Module */}
+          {result?.file_type !== 'image' && (
           <div className="once-card p-4 sm:p-5 space-y-3">
             <div className="flex items-center justify-between border-b border-slate-100 pb-2">
               <div className="font-bold text-xs uppercase tracking-wider text-[#0B2545] flex items-center gap-1.5">
@@ -520,11 +550,10 @@ export default function VerifyPage({ lang = 'EN' }) {
             </div>
             <div>
               <ScoreBar label="Vocoder footprint" score={result?.scores?.audio_authenticity} color="accent" />
-              <ScoreBar label="Prosodic cadence" score={result?.scores?.audio_authenticity ? Math.round(100 - result.scores.audio_authenticity * 0.3) : null} color="safe" />
               <ScoreBar label="Voice clone anomaly" score={result?.scores?.audio_authenticity} color="warn" />
-              <ScoreBar label="Formant continuity" score={result?.scores?.audio_authenticity ? Math.round(result.scores.audio_authenticity * 0.85) : null} color="info" />
             </div>
           </div>
+          )}
 
           {/* Citizen WhatsApp Card */}
           <div className="once-card bg-emerald-50/70 border-emerald-300/80 p-4 space-y-2">
@@ -663,6 +692,29 @@ function FormalResultCard({ result, lang = 'EN' }) {
           </button>
         </div>
       </div>
+
+      {/* Forensic XAI Heatmap Overlay */}
+      {result.forensic_overlay && (
+        <div className="bg-white/80 dark:bg-slate-900/80 border border-slate-200/90 dark:border-slate-800 rounded-xl p-3.5 space-y-2">
+          <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
+            <span>Forensic XAI Overlay (ELA + Face Localization)</span>
+            {result.provenance && (
+              <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                {result.provenance.ai_generator_tag
+                  ? `AI Tag: ${result.provenance.ai_generator_tag}`
+                  : result.provenance.has_camera_exif
+                    ? 'Camera EXIF Present'
+                    : 'No Camera EXIF'}
+              </span>
+            )}
+          </div>
+          <img
+            src={result.forensic_overlay}
+            alt="Forensic XAI Heatmap"
+            className="max-h-56 mx-auto rounded-lg border border-slate-200 dark:border-slate-700 object-contain"
+          />
+        </div>
+      )}
 
       {/* Forensic Anomalies */}
       {result.artifacts_detected?.length > 0 && (

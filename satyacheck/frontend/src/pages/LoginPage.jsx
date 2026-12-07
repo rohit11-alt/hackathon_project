@@ -6,7 +6,7 @@ import { useTheme } from '../context/ThemeContext'
 import toast from 'react-hot-toast'
 import clsx from 'clsx'
 
-const DEMO_CREDS = [
+const DEMO_CREDS = import.meta.env.DEV ? [
   { 
     role: 'admin',   
     name: 'Rohit Chowdhury',
@@ -34,7 +34,7 @@ const DEMO_CREDS = [
     badge: 'Citizen Access',
     desc: 'Public Verification & Complaint Desk'
   },
-]
+] : []
 
 // Ashoka Emblem SVG representation
 function AshokaEmblem() {
@@ -232,7 +232,8 @@ export default function LoginPage({ lang = 'EN' }) {
             </form>
           </div>
 
-          {/* Quick Demo Accounts Selection Card */}
+          {/* Quick Demo Accounts Selection Card (dev only) */}
+          {DEMO_CREDS.length > 0 && (
           <div className="once-card p-4 space-y-3 border-dashed border-slate-300 dark:border-slate-700">
             <div className="flex items-center justify-between text-xs font-extrabold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
               <span className="flex items-center gap-1.5">
@@ -281,6 +282,7 @@ export default function LoginPage({ lang = 'EN' }) {
               })}
             </div>
           </div>
+          )}
 
           {/* Statutory Footer Citation */}
           <div className="text-center text-xs text-slate-500 font-medium">

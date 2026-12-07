@@ -52,12 +52,20 @@ export default function WhatsAppPage() {
   ])
   const [input, setInput]     = useState('')
   const [typing, setTyping]   = useState(false)
-  const bottomRef             = useRef(null)
+  const chatContainerRef      = useRef(null)
+  const hasMountedRef         = useRef(false)
   const { data: stats }       = useApi(getWhatsAppStats)
-  const s = stats || DEMO_STATS
+  const s = stats || {}
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true
+      return
+    }
+    const el = chatContainerRef.current
+    if (el) {
+      el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
+    }
   }, [messages, typing])
 
   const sendMessage = async (customText) => {
@@ -168,7 +176,7 @@ export default function WhatsAppPage() {
               </div>
 
               {/* WhatsApp Chat Messages Stream */}
-              <div className="flex-1 overflow-y-auto p-3.5 space-y-2.5 bg-[#EFEAE2] bg-dot-matrix">
+              <div ref={chatContainerRef} className="flex-1 overflow-y-auto p-3.5 space-y-2.5 bg-[#EFEAE2] bg-dot-matrix">
                 {messages.map((msg) => {
                   const isUser = msg.from === 'user'
                   return (
@@ -213,7 +221,6 @@ export default function WhatsAppPage() {
                     </div>
                   </div>
                 )}
-                <div ref={bottomRef} />
               </div>
 
               {/* Chat Input Bar */}
